@@ -360,7 +360,8 @@ function vHome(){
     <button class="act" onclick="go('entry','pur')">⬇ Purchase In<small>AARCH · AROMA · KALSON</small></button>
     <button class="act" style="background:#00897b" onclick="scanStart(null)">📄 Packing list<small>Photo → all rolls added</small></button>
     <button class="act p" onclick="go('entry','print')">🖨 Send for Printing<small>Plain → Printed</small></button>
-    <button class="act o" onclick="go('entry','disp')">🚚 Dispatch / Sale<small>Stock out</small></button>
+    <button class="act o" onclick="go('entry','sale')">🧾 Sale slip<small>Many sizes &amp; colours</small></button>
+    <button class="act o" onclick="go('entry','disp')">🚚 Dispatch / Sale<small>Single item out</small></button>
   </div>
   ${jobsCard(1)}
   ${lows.length?`<div class="card" style="border-left:4px solid var(--r)"><h2 style="color:var(--r)">Low stock</h2>${lows.map(r=>`<div>${esc(r.t)}: <b class="low">${fmt(rawT[r.t]||0,1)} ${r.u}</b> <span class="muted">(min ${S.settings.min[r.t]})</span></div>`).join('')}</div>`:''}
@@ -431,6 +432,35 @@ function jobRename(i){const from=PJ[i],to=val('je_in').toUpperCase().trim();if(!
   const L=[];[...balances().values()].forEach(b=>{if(b.it.g==='FG'&&b.it.stage==='Printed'&&b.q>0&&(b.it.job||undefined)===fromJ){L.push({it:b.it,q:-b.q});L.push({it:{...b.it,job:to},q:b.q});}});
   if(!L.length)return; addJob(to); addTxn('Job name',L,{job:to,note:(fromJ||'no name')+' → '+to}); JE=-1; toast('Moved to '+to); render();}
 function addJob(j){const st=S.settings;st.jobs=st.jobs||[];const i=st.jobs.indexOf(j);if(i>=0)st.jobs.splice(i,1);st.jobs.unshift(j);st.jobs=st.jobs.slice(0,30);save();}
+/* ---- sale slip: parse notebook shorthand "14x19 white 3600 LY 1100" ---- */
+function slipParse(txt){const items=[],bad=[];let bundles=0;
+  String(txt||'').split(/\n/).forEach(line=>{let size='',words=[],got=0;
+    const toks=line.replace(/[,;:+\-–=]/g,' ').match(/\d+\s*[x×*X]\s*\d+|\d+(?:\.\d+)?|[A-Za-z][A-Za-z.]*/g)||[];
+    toks.forEach((tk,i)=>{
+      if(/^\d+\s*[x×*X]\s*\d+$/.test(tk)){size=tk.replace(/\s/g,'').replace(/[×*X]/,'x');words=[];return;}
+      if(/^\d/.test(tk)){if(!words.length)return; const c=slipColour(words); if(!c){bad.push(words.join(' '));words=[];return;}
+        if(!size){bad.push('size missing before '+c);words=[];return;} items.push({size,colour:c,q:Math.round(+tk)});got=1;words=[];return;}
+      words.push(tk);});
+    if(words.length&&words.some(w=>slipColour([w]))) bad.push(words.join(' ')+' (no qty)');
+    if(got) bundles++;});
+  return {items,bad,bundles,total:items.reduce((a,x)=>a+x.q,0)};}
+function slipColour(words){const all=[...S.settings.colours,...(S.settings.wasteColours||[])];
+  for(let n=Math.min(3,words.length);n>=1;n--){const k=normKey(words.slice(-n).join(''));if(!k)continue;
+    const hit=all.find(x=>normKey(x)===k)||(COLOUR_ALIAS[k]&&all.includes(COLOUR_ALIAS[k])?COLOUR_ALIAS[k]:'');if(hit)return hit;}
+  return '';}
+function slipAlloc(P,t,cat,grade,variant){const sum=new Map();P.items.forEach(x=>{const k=x.size+'|'+x.colour;sum.set(k,(sum.get(k)||0)+x.q);});
+  const stock=posList(it=>it.g==='FG'&&it.stage!=='Printed'&&it.t===t&&(!cat||it.cat===cat)&&(!grade||it.grade===grade)&&(!variant||it.variant===variant));
+  const rows=[...sum.entries()].map(([k,q])=>{const [size,colour]=k.split('|');const m=stock.filter(b=>b.it.size===size&&b.it.colour===colour).sort((a,b)=>b.q-a.q);
+    const have=m.reduce((a,b)=>a+b.q,0);return {size,colour,q,have,short:Math.max(0,q-have),keys:m.map(b=>key(b.it))};});
+  rows.sort((a,b)=>a.size.localeCompare(b.size,undefined,{numeric:true})||a.colour.localeCompare(b.colour));return {rows};}
+function slipPrev(){const box=$('#sprev');if(!box)return;const P=slipParse(val('slip')),[t0,cat]=val('stype').split('|'),t=val('sgrade')?t0:'';
+  if(!P.items.length&&!P.bad.length){box.innerHTML='Type the slip…';return;}
+  const A=t?slipAlloc(P,t,cat,val('sgrade'),val('svariant')):{rows:slipAlloc(P,'\u0000').rows};
+  const Z=new Map();A.rows.forEach(r=>{if(!Z.has(r.size))Z.set(r.size,[]);Z.get(r.size).push(r);});
+  const sh=A.rows.reduce((a,r)=>a+(t?r.short:0),0);
+  box.innerHTML=`<b>${fmt(P.total)} pcs · ${P.bundles} bundles</b>${P.bad.length?`<div class="low">⚠ Not understood: ${P.bad.map(esc).join(', ')}</div>`:''}
+    ${[...Z.entries()].map(([z,l])=>`<div style="margin-top:6px"><b>${esc(z.replace('x','×'))}</b> <small class="muted">${fmt(l.reduce((a,r)=>a+r.q,0))} pcs</small><div class="shelf">${l.map(r=>`<span class="cchip" ${t&&r.short?'style="outline:2px solid var(--r)"':''}>${sw(r.colour)}${esc(r.colour)} <b>${fmt(r.q)}</b>${t?` <small class="${r.short?'low':'muted'}">${r.short?'short '+fmt(r.short):'✓'}</small>`:''}</span>`).join('')}</div></div>`).join('')}
+    ${!t?'<div class="muted">Choose the bag type and category to check stock.</div>':sh?`<div class="low" style="margin-top:6px">⚠ ${fmt(sh)} pcs not in stock in the app.</div>`:'<div style="color:var(--g);margin-top:6px">✓ All in stock</div>'}`;}
 /* roll picker for owner production: tap width → colour → roll (no long dropdown) */
 let RP={};
 function rpRender(){const box=$('#rpick');if(!box)return;const fab=posList(it=>it.g==='RAW'&&it.t==='Nonwoven Fabric Rolls');if(!fab.length)return;
@@ -695,6 +725,32 @@ const FORMS = {
       if(!b) return err('Choose item.'); if(q<=0) return err('Enter quantity.'); if(q>b.q+0.001) return err(`Only ${fmt(b.q,2)} in stock.`);
       addTxn('Dispatch',[{it:b.it,q:-q}],{date:val('date')||today(),party:val('dparty'),note:val('dnote')});
       toast('Dispatch saved'); go('home');
+    }},
+  sale:{title:'🧾 Sale slip', sub:'Many sizes & colours in one sale — type it like your notebook', cls:'o',
+    html(){const st=S.settings,types=FG_TYPES.flatMap(f=>f.cats?[{v:f.t+'|'+CAT1,l:f.t+' — Cat 1'},{v:f.t+'|'+CAT2,l:f.t+' — Cat 2'}]:[{v:f.t+'|',l:f.t}]);
+      return `${dateField()}<label>Party (internal only)</label><input id="sparty" placeholder="e.g. party name, city">
+      <div class="row"><div><label>Bag type</label><select id="stype" onchange="slipPrev()">${opt(types,'','— choose —')}</select></div>
+      <div><label>Category</label><select id="sgrade" onchange="slipPrev()">${opt(st.grades,'','— choose —')}</select></div>
+      <div><label>Variant</label><select id="svariant" onchange="slipPrev()">${opt(st.variants,'','— any —')}</select></div></div>
+      <label>Slip — one bundle per line, same as the notebook</label>
+      <textarea id="slip" rows="9" style="font-size:15px" oninput="slipPrev()" placeholder="10x14 white 6500 ivory 500&#10;14x19 GY 2500 LY 1100&#10;16x21 RG 1000 beige 1000 orange 1000"></textarea>
+      <div class="muted" style="font-size:12px">Short names work: LY = L Yellow, GY = G Yellow, RG = R Green, MB = M Blue. Line numbers (1, 2, 3…) are ignored. A line can have two sizes.</div>
+      <div id="sprev" class="calc">Type the slip…</div>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:400;color:var(--t)"><input type="checkbox" id="sopen" style="width:auto"> Bags not in the app yet? Add the missing pcs as Opening stock and sell them</label>
+      <label>Note (vehicle, bill no.)</label><input id="snote">`;},
+    save(){
+      const P=slipParse(val('slip')), [t,cat]=val('stype').split('|');
+      if(!t) return err('Choose the bag type.'); if(!val('sgrade')) return err('Choose the category (Waste or Virgin).'); if(!P.items.length) return err('Type the slip lines.'); if(P.bad.length) return err('Not understood: '+P.bad.join(', '));
+      const A=slipAlloc(P,t,cat,val('sgrade'),val('svariant')), short=A.rows.filter(r=>r.short>0);
+      if(short.length&&!$('#sopen').checked) return err('Not enough stock: '+short.map(r=>`${r.size} ${r.colour} short ${fmt(r.short)}`).join(', ')+'. Tick the box above if these bags were made before the app.');
+      const date=val('date')||today(), party=val('sparty');
+      if(short.length){const g=val('sgrade'),v=val('svariant');
+        addTxn('Opening',short.map(r=>({it:{g:'FG',t,...(cat?{cat}:{}),size:r.size,colour:r.colour,...(g?{grade:g}:{}),...(v?{variant:v}:{}),stage:'Plain'},q:r.short})),{date,note:'Added at sale (made before the app)'+(party?' — '+party:'')});}
+      const B=balances(), lines=[];
+      A.rows.forEach(r=>{let need=r.q; for(const k of r.keys){const b=B.get(k); if(!b||need<=0) continue; const take=Math.min(need,b.q); if(take>0){lines.push({it:b.it,q:-take});need-=take;}}
+        if(need>0){const it={g:'FG',t,...(cat?{cat}:{}),size:r.size,colour:r.colour,...(val('sgrade')?{grade:val('sgrade')}:{}),...(val('svariant')?{variant:val('svariant')}:{}),stage:'Plain'};lines.push({it,q:-need});}});
+      addTxn('Dispatch',lines,{date,party,note:val('snote'),bundles:P.bundles,slip:val('slip')});
+      toast(`Sale saved: ${fmt(P.total)} pcs, ${P.bundles} bundles`); go('home');
     }},
   adj:{title:'± Opening / Adjustment', sub:'Set opening stock or correct count', cls:'s',
     html(){
@@ -1107,7 +1163,7 @@ function findDupRoll(it,w,rid){
   return null;
 }
 const normKey=c=>String(c||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-const COLOUR_ALIAS={royalblue:'R Blue',rblue:'R Blue',lemonyellow:'L Yellow',lemon:'L Yellow',lyellow:'L Yellow',goldenyellow:'G Yellow',gyellow:'G Yellow',ramagreen:'R Green',rgreen:'R Green',skyblue:'M Blue',mblue:'M Blue',gray:'Grey',offwhite:'Ivory',cream:'Ivory'};
+const COLOUR_ALIAS={ly:'L Yellow',gy:'G Yellow',rg:'R Green',mb:'M Blue',rb:'R Blue',medicalblue:'M Blue',medblue:'M Blue',golden:'G Yellow',rama:'R Green',wh:'White',wt:'White',blk:'Black',iv:'Ivory',royalblue:'R Blue',rblue:'R Blue',lemonyellow:'L Yellow',lemon:'L Yellow',lyellow:'L Yellow',goldenyellow:'G Yellow',gyellow:'G Yellow',ramagreen:'R Green',rgreen:'R Green',skyblue:'M Blue',mblue:'M Blue',gray:'Grey',offwhite:'Ivory',cream:'Ivory'};
 function normColour(c){const k=normKey(c);if(!k)return '';const all=[...S.settings.colours,...(S.settings.wasteColours||[])];
   return all.find(x=>normKey(x)===k)||COLOUR_ALIAS[k]||String(c).trim().replace(/\./g,' ').replace(/\s+/g,' ').replace(/\b\w/g,m=>m.toUpperCase());}
 function normSup(s){const k=String(s||'').toUpperCase();return S.settings.suppliers.find(x=>k.includes(x.toUpperCase()))||'';}
