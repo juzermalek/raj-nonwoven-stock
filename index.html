@@ -522,7 +522,7 @@ const FORMS = {
   pur:{title:'⬇ Purchase In', sub:'Raw material & bought bags', cls:'',
     html(){
       const ch=[...RAW_TYPES.map(r=>'RAW|'+r.t),'FG|W-Cut Bags|'+CAT1];
-      return `<button class="btn" style="width:100%;margin-bottom:6px" onclick="scanStart(null)">📷 Scan roll sticker / packing list</button>${dateField()}<label>Supplier</label><select id="sup" onchange="const q=$('#puquality');if(q&&S.settings.supQ[this.value])q.value=S.settings.supQ[this.value]">${opt([...S.settings.suppliers,'Other'],'','— choose —')}</select>
+      return `${S.settings.scanOn?'<button class="btn" style="width:100%;margin-bottom:6px" onclick="scanStart(null)">📷 Scan roll sticker / packing list</button>':''}${dateField()}<label>Supplier</label><select id="sup" onchange="const q=$('#puquality');if(q&&S.settings.supQ[this.value])q.value=S.settings.supQ[this.value]">${opt([...S.settings.suppliers,'Other'],'','— choose —')}</select>
       <input id="supo" placeholder="Other supplier name (if Other)" style="margin-top:6px">
       ${itemBuilder('pu',ch)}
       <div class="row"><div><label>Quantity (<span id="unitLbl">kg</span>)</label><input id="qty" type="number" inputmode="decimal"></div>
@@ -695,6 +695,7 @@ function vSet(){
     <label>Web app URL</label><input id="s_url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(SY.url||'')}">
     <label>Secret key</label><input id="s_key" value="${esc(SY.k||'')}">
     <div class="btnbar"><button class="btn" onclick="saveSync()">Connect & sync now</button></div>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400;color:var(--t);margin-top:10px"><input type="checkbox" style="width:auto" ${st.scanOn?'checked':''} onchange="S.settings.scanOn=this.checked;save();sync();toast(this.checked?'📷 scan ON':'📷 scan OFF')"> Show 📷 sticker scan (needs Gemini key in Apps Script)</label>
     <details style="margin-top:10px"><summary>Apps Script code (copy into the Google Sheet)</summary><textarea readonly style="min-height:200px">${esc(GS_CODE)}</textarea></details></div>
   <div class="card"><h2>Backup</h2><div class="muted">Data is stored in this browser only. Copy the backup regularly.</div>
     <div class="btnbar"><button class="btn sec" onclick="$('#bk').value=JSON.stringify(S);$('#bk').select();toast('Backup text ready — copy it')">Show backup</button>
@@ -921,7 +922,7 @@ function fOut(){
 /* --- rolls arriving (purchase) --- */
 function fRollIn(){
   const st=S.settings, d=SF.d;
-  if(SF.step===1) return `<div class="stiles" style="grid-template-columns:1fr;margin-bottom:12px">${tile(`<div class="flowic" style="height:110px">${camSVG()}${arrow}${rollSVG('#a5d6a7')}</div>`,'scanStart(SF.d.by)','style="background:#e3f2fd"')}</div>`+tiles(st.suppliers.map(x=>tile(`<span class="supb lg" style="background:${supC(x)}">${esc(x)}</span>`,`sNext({sup:'${esc(x)}'})`)),'nums');
+  if(SF.step===1) return (st.scanOn?`<div class="stiles" style="grid-template-columns:1fr;margin-bottom:12px">${tile(`<div class="flowic" style="height:110px">${camSVG()}${arrow}${rollSVG('#a5d6a7')}</div>`,'scanStart(SF.d.by)','style="background:#e3f2fd"')}</div>`:'')+tiles(st.suppliers.map(x=>tile(`<span class="supb lg" style="background:${supC(x)}">${esc(x)}</span>`,`sNext({sup:'${esc(x)}'})`)),'nums');
   if(SF.step===2) return tiles(st.rules.map(r=>r.w).filter((w,i,a)=>a.indexOf(w)===i).map(w=>tile(`<div class="rc">${rollSVG('#ddd')}${big(w+'"')}</div>`,`sNext({w:${w}})`)),'nums');
   if(SF.step===3) return tiles(st.colours.map(c=>tile(`${swBig(c)}<span class="sn">${esc(c)}</span>`,`sNext({c:'${esc(c)}'})`)),'cols');
   if(SF.step===4) return tiles(st.gsms.map(g=>tile(big(g),`sNext({gsm:${g}})`)),'nums');
