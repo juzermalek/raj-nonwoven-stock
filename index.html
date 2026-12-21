@@ -1017,6 +1017,8 @@ function fPrint(){
 
 /* ================= ROLL DUPLICATE CHECK ================= */
 function rollFinger(it,w){return [it.sup||'',it.gsm||'',normKey(it.colour),it.width||'',(+w).toFixed(2)].join('|');}
+function countRolls(it,w){let n=0;for(const t of S.txns) if(t.kind==='Purchase'||t.kind==='Opening') for(const l of t.lines){const x=l.it;
+  if(x.t==='Nonwoven Fabric Rolls'&&l.q>0&&Math.abs((l.r||0)-1)<1e-6&&rollFinger(x,l.q)===rollFinger(it,w)) n++;} return n;}
 function findDupRoll(it,w,rid){
   for(const t of S.txns) if(t.kind==='Purchase'||t.kind==='Opening') for(const l of t.lines){
     const x=l.it; if(x.t!=='Nonwoven Fabric Rolls'||!(l.q>0)) continue;
@@ -1047,7 +1049,10 @@ async function scanFile(f){
     const b64=c.toDataURL('image/jpeg',0.85).split(',')[1];
     const r=await (await fetch(SY.url,{method:'POST',body:JSON.stringify({k:SY.k,action:'read',img:b64})})).json();
     if(r.error) throw new Error(r.error);
-    const res=r.result||{}, sup=normSup(res.supplier), list=res.rolls||[];
+    const res=r.result||{}, list=res.rolls||[]; let sup=normSup(res.supplier);
+    // AROMA lists/stickers carry no supplier name (only our name "Raj Nonwoven") and no roll numbers
+    const noIds=list.every(x=>String(x.rollNo||'').trim().length<4);
+    if(!sup&&noIds) sup='AROMA';
     list.forEach(x=>SCAN.rolls.push(normRoll(x,sup)));
     if(!list.length) SCAN.err='No roll found in this photo. Try again closer, with good light.';
   }catch(e){SCAN.err='Could not read: '+String(e.message||e).slice(0,160);}
@@ -1062,9 +1067,13 @@ function scanCheck(r){
   const miss=['sup','gsm','colour','width','net'].filter(k=>!r[k]);
   if(miss.length) return {miss,dup:false,ok:false};
   const fp=o=>rollFinger({gsm:o.gsm,colour:o.colour,width:o.width,sup:o.sup},o.net);
-  const first=SCAN.rolls.findIndex(o=>!o.del&&fp(o)===fp(r));
   const it={g:'RAW',t:'Nonwoven Fabric Rolls',gsm:r.gsm,colour:r.colour,width:r.width,sup:r.sup};
-  const dup=first!==SCAN.rolls.indexOf(r)||!!findDupRoll(it,r.net,r.rollNo.length>=4?r.rollNo:'');
+  const idx=SCAN.rolls.indexOf(r), rid=r.rollNo.length>=4?r.rollNo:'';
+  let dup;
+  if(rid) dup=SCAN.rolls.some((o,i)=>i<idx&&!o.del&&o.rollNo===rid)||!!findDupRoll(it,r.net,rid);
+  else { // same weight twice on one list = two real rolls; duplicate only if stock already has that many
+    const k=SCAN.rolls.filter((o,i)=>i<idx&&!o.del&&fp(o)===fp(r)).length+1;
+    dup=countRolls(it,r.net)>=k; }
   return {miss,dup,ok:!dup};
 }
 function vScan(){
