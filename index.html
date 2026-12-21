@@ -65,6 +65,8 @@ body.staff nav{display:none}body.staff main{max-width:640px}
 .today .trow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.today .trow:last-child{border:0}
 .tic{display:flex;align-items:center}.tic .ic{width:38px;height:38px}.tic .arr{font-size:16px}.trow b{font-size:22px;flex:1;text-align:right}
 .undo{border:0;background:#fdecea;color:#c62828;border-radius:10px;font-size:20px;padding:6px 12px}
+.stafflist{margin-top:8px}.srow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.srow b{flex:1}.av.sm{width:38px;height:38px;font-size:22px}
+.faces{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.face{border:2px solid transparent;background:var(--bg);border-radius:12px;font-size:26px;padding:4px 8px}.face.on{border-color:var(--b);background:var(--bl)}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{min-width:560px}.tw td,.tw th{white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid var(--b);background:var(--bl)}
 .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.fl select{padding:8px;font-size:14px}
 .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
@@ -657,9 +659,12 @@ function vSet(){
     <div class="btnbar"><button class="btn" onclick="saveMin()">Save alerts</button></div></div>
   <div class="card cc" style="--a:#1a7f37"><h2>👷 Staff mode</h2>
     <div class="muted">Staff see only pictures and numbers. They tap their own colour circle first, so you know who made each entry.</div>
-    <label>Staff (Name=emoji, comma separated)</label><input id="s_staff" placeholder="Ramesh=👨, Suresh=🧔, Meena=👩" value="${esc((st.staff||[]).map(p=>p.n+(p.e?'='+p.e:'')).join(', '))}">
+    <div class="stafflist">${(st.staff||[]).map((p,i)=>`<div class="srow"><span class="av sm" style="background:${p.c}">${esc(p.e)}</span><b>${esc(p.n)}</b><button class="btn sec sm" onclick="delStaff(${i})">✕</button></div>`).join('')||'<div class="muted">No staff yet.</div>'}</div>
+    <label>Add staff – type name, tap a face, then Add</label><input id="s_sname" placeholder="Name e.g. Ramesh" maxlength="20">
+    <div class="faces">${FACES.map(e=>`<button class="face ${e===pickedFace?'on':''}" onclick="pickedFace='${e}';document.querySelectorAll('.face').forEach(b=>b.classList.toggle('on',b.textContent==='${e}'))">${e}</button>`).join('')}</div>
+    <div class="btnbar"><button class="btn" onclick="addStaff()">+ Add staff</button></div>
     <label>Owner PIN (to leave staff mode)</label><input id="s_pin" type="number" inputmode="numeric" value="${esc(st.pin||'1234')}">
-    <div class="btnbar"><button class="btn" onclick="saveStaff()">Save staff</button><button class="btn sec" onclick="setMode('staff')">Switch this phone to Staff mode</button></div></div>
+    <div class="btnbar"><button class="btn" onclick="saveStaff()">Save PIN</button><button class="btn sec" onclick="setMode('staff')">Switch this phone to Staff mode</button></div></div>
   <div class="card cc" style="--a:#257de0"><h2>☁ Google Sheet sync</h2>
     <div class="muted">Status: <b>${esc(syncLabel())}</b>. Every phone with the same link + key shares one stock.</div>
     <label>Web app URL</label><input id="s_url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(SY.url||'')}">
@@ -679,7 +684,13 @@ function addSize(){const w=num('nw'),h=num('nh'),g=num('ng');if(!w||!h)return to
 function addRule(){const w=num('rw'),b=num('rb'),size=val('rs'),g=num('rg');if(!w||!b||!size)return toast('Enter width, size and bags');if(S.settings.rules.some(r=>r.w===w&&r.size===size&&(r.gsm||0)===g))return toast('Rule exists – edit it in the table');S.settings.rules.push({w,size,bags:b,...(g?{gsm:g}:{})});S.settings.rules.sort((a,b)=>a.w-b.w||(a.gsm||0)-(b.gsm||0));save();render();}
 /* bags-per-roll rule: exact GSM first, else the 'all GSM' rule */
 function findRule(w,size,gsm){const R=S.settings.rules.filter(r=>r.w===w&&r.size===size);return R.find(r=>gsm&&r.gsm===gsm)||R.find(r=>!r.gsm);}
-function saveStaff(){S.settings.staff=splitList(val('s_staff')).map((x,i)=>{const [n,e]=x.split('=').map(y=>y.trim());return {n,e:e||'🙂',c:SERIES[i%SERIES.length]};});S.settings.pin=val('s_pin')||'1234';save();toast('Staff saved');render();}
+const FACES=['👨','🧔','👳‍♂️','👴','👦','🧑','👩','👵','👧','🙂'];let pickedFace='👨';
+function addStaff(){const n=val('s_sname');if(!n)return toast('Type the name first');const st=S.settings;st.staff=st.staff||[];
+  if(st.staff.some(p=>p.n.toLowerCase()===n.toLowerCase()))return toast('Already in list');
+  st.staff.push({n,e:pickedFace,c:SERIES[st.staff.length%SERIES.length]});save();sync();toast('✓ '+n+' added');render();setTimeout(()=>{const e=$('#s_sname');e&&e.scrollIntoView({block:'center'});},50);}
+function delStaff(i){const st=S.settings;const p=st.staff[i];if(!p)return;if(!confirmTap('ds'+i))return toast('Tap ✕ again to remove '+p.n);st.staff.splice(i,1);st.staff.forEach((x,j)=>x.c=SERIES[j%SERIES.length]);save();sync();render();}
+let _ct={};function confirmTap(k){const now=Date.now();if(_ct[k]&&now-_ct[k]<3000){delete _ct[k];return true;}_ct[k]=now;return false;}
+function saveStaff(){S.settings.pin=val('s_pin')||'1234';save();sync();toast('PIN saved');render();}
 function saveSync(){SY={url:val('s_url'),k:val('s_key')};localStorage.setItem(SYNC_KEY,JSON.stringify(SY));syncMsg='';sync();toast('Connecting…');}
 function saveMin(){RAW_TYPES.forEach((r,i)=>{const v=num('min'+i);if(v>0)S.settings.min[r.t]=v;else delete S.settings.min[r.t];});save();toast('Alerts saved');}
 function restore(){try{const d=JSON.parse(val('bk'));if(!d.settings||!Array.isArray(d.txns))throw 0;S=d;save();toast('Backup restored');render();}catch(e){toast('Not a valid backup');}}
@@ -712,8 +723,10 @@ async function sync(seed){
     const d=await res.json(); if(d.error) throw new Error(d.error);
     const sent=new Set(rows.map(r=>r.id)); S.outbox=S.outbox.filter(r=>!sent.has(r.id));
     if(!seed && !d.rows.some(r=>r.type==='txn'||r.type==='del') && S.txns.length){ syncBusy=0; return sync(true); } // empty sheet: upload this phone's data
+    const sig=()=>S.txns.length+'|'+(S.txns.at(-1)||{}).id+'|'+JSON.stringify(S.settings), before=sig();
     applyServer(d.rows); save(1); syncBusy=0; setSync(''); setSync(syncLabel());
-    if(MODE==='owner'? !(view==='entry'&&form) : !SF) render();
+    const typing=document.activeElement&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName||'');
+    if(sig()!==before && !typing && (MODE==='owner'? !(view==='entry'&&form) && view!=='set' : !SF)) render();
     if(syncAgain) sync();
   }catch(e){ syncBusy=0; setSync(String(e.message).includes('key')?'⚠ wrong key':'⚠ offline – will retry'); }
 }
