@@ -67,6 +67,8 @@ body.staff nav{display:none}body.staff main{max-width:640px}
 .undo{border:0;background:#fdecea;color:#c62828;border-radius:10px;font-size:20px;padding:6px 12px}
 .stafflist{margin-top:8px}.srow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.srow b{flex:1}.av.sm{width:38px;height:38px;font-size:22px}
 .faces{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.face{border:2px solid transparent;background:var(--bg);border-radius:12px;font-size:26px;padding:4px 8px}.face.on{border-color:var(--b);background:var(--bl)}
+.wchips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.wchips span{background:#fff;border-radius:10px;padding:4px 10px;font-weight:800;font-size:18px}
+.wlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{min-width:560px}.tw td,.tw th{white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid var(--b);background:var(--bl)}
 .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.fl select{padding:8px;font-size:14px}
 .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
@@ -150,7 +152,8 @@ const FG_TYPES = [
 ];
 const CAT1 = 'Cat 1 – Purchase & Sell', CAT2 = 'Cat 2 – Make, Print & Sell';
 const STAGES = ['Plain','Printed'];
-const KEYF = ['g','t','cat','size','colour','gsm','width','sup','quality','grade','variant','stage'];
+const KEYF = ['g','t','cat','size','colour','gsm','width','sup','quality','grade','variant','stage','rid'];
+const gkey = it=>key({...it,rid:undefined}); // roll type without roll no.
 const WASTE = 'C Category (Waste)';
 
 function opening(){ return {id:'open1', date:'2026-12-21', kind:'Opening', note:'', lines:[]}; }
@@ -216,13 +219,14 @@ function tags(it){
   if(it.gsm) a.push(`<span class="tag">${esc(it.gsm)} gsm</span>`);
   if(it.width) a.push(`<span class="tag">${esc(it.width)}" roll</span>`);
   if(it.sup) a.push(`<span class="tag">${esc(it.sup)}</span>`);
+  if(it.rid) a.push(`<span class="tag">🧻 ${esc(it.rid)}</span>`);
   if(it.quality) a.push(`<span class="tag c">${esc(it.quality)}</span>`);
   if(it.grade) a.push(`<span class="tag ${it.grade===WASTE?'p':'c'}">${esc(it.grade)}</span>`);
   if(it.variant) a.push(`<span class="tag">${esc(it.variant)}</span>`);
   if(it.stage==='Printed') a.push(`<span class="tag p">Printed</span>`);
   return a.join('');
 }
-const label = it=>[it.t, it.cat&&it.cat.split(' –')[0], it.size, it.colour, it.gsm&&it.gsm+' gsm', it.width&&it.width+'"', it.sup, it.quality, it.grade, it.variant, it.stage==='Printed'&&'Printed'].filter(Boolean).join(' · ');
+const label = it=>[it.t, it.cat&&it.cat.split(' –')[0], it.size, it.colour, it.gsm&&it.gsm+' gsm', it.width&&it.width+'"', it.sup, it.rid&&'roll '+it.rid, it.quality, it.grade, it.variant, it.stage==='Printed'&&'Printed'].filter(Boolean).join(' · ');
 
 function balances(){
   const m = new Map();
@@ -290,6 +294,7 @@ function ibFields(p){
   const rf=$('#rollsWrap'); if(rf) rf.style.display = (g==='RAW'&&rawType(t).roll)?'block':'none';
   const mf=$('#mWrap'); if(mf) mf.style.display = (g==='RAW'&&rawType(t).metres)?'block':'none';
   const u=$('#unitLbl'); if(u) u.textContent = g==='RAW'?rawType(t).u:'pcs';
+  if(typeof buildWeights==='function') buildWeights();
 }
 function ibGet(p){
   const [g,t,cat]=val(p+'type').split('|'); const it={g,t};
@@ -365,7 +370,8 @@ function vDash(){
     if(DF.size&&(isRoll?rollSize(it.width):it.size)!==DF.size) return false;
     return true;};
   const srt=(a,b,f)=>f.map(k=>String(a.it[k]??'').localeCompare(String(b.it[k]??''),undefined,{numeric:true})).find(x=>x)||0;
-  const rolls=all.filter(b=>b.it.g==='RAW'&&b.it.t==='Nonwoven Fabric Rolls'&&pass(b,1)).sort((a,b)=>srt(a,b,['sup','width','gsm','colour']));
+  const rollsG=new Map(); all.filter(b=>b.it.g==='RAW'&&b.it.t==='Nonwoven Fabric Rolls'&&pass(b,1)).forEach(b=>{const k=gkey(b.it);if(!rollsG.has(k))rollsG.set(k,{it:{...b.it,rid:undefined},q:0,r:0,m:0});const g=rollsG.get(k);g.q+=b.q;g.r+=b.r;g.m+=b.m;});
+  const rolls=[...rollsG.values()].sort((a,b)=>srt(a,b,['sup','width','gsm','colour']));
   const bags=all.filter(b=>b.it.g==='FG'&&pass(b,0)).sort((a,b)=>srt(a,b,['t','size','colour','gsm','sup','grade']));
   const sups=[...new Set([...st.suppliers,...all.map(b=>b.it.sup).filter(Boolean)])];
   const sel=(k,l,arr)=>`<div><label>${l}</label><select onchange="DF.${k}=this.value;render()">${opt(arr.map(String),DF[k],'All')}</select></div>`;
@@ -466,7 +472,7 @@ const FORMS = {
       const types=[...FG_TYPES.filter(f=>!f.cats).map(f=>({v:f.t+'|',l:f.t})),{v:'W-Cut Bags|'+CAT2,l:'W-Cut Bags — '+CAT2}];
       return `${dateField()}
       <label>Fabric roll used (from stock)</label>
-      <select id="pfab" onchange="pCalc(1)">${fab.length?opt(fab.map(b=>({v:key(b.it),l:`${b.it.width?b.it.width+'" · ':''}${b.it.gsm||'?'} gsm · ${b.it.colour||'?'} · ${b.it.quality||'?'} — ${b.r?fmt(b.r)+' rolls / ':''}${fmt(b.q,1)} kg`})),''):'<option value="">No fabric in stock — add a Purchase first</option>'}</select>
+      <select id="pfab" onchange="pCalc(1)">${fab.length?opt(fab.map(b=>({v:key(b.it),l:`${b.it.rid?'🧻'+b.it.rid+' · ':''}${b.it.width?b.it.width+'" · ':''}${b.it.gsm||'?'} gsm · ${b.it.colour||'?'} · ${b.it.quality||'?'} — ${b.r?fmt(b.r)+' rolls / ':''}${fmt(b.q,1)} kg`})),''):'<option value="">No fabric in stock — add a Purchase first</option>'}</select>
       <div class="row3"><div><label>Rolls used</label><input id="prolls" type="number" inputmode="decimal" value="1" oninput="pCalc(2)"></div>
       <div><label>Metres used</label><input id="pm" type="number" inputmode="decimal" oninput="this.dataset.manual=1;pCalc()"></div>
       <div><label>Kg used</label><input id="pkg" type="number" inputmode="decimal" oninput="this.dataset.manual=1;pCalc()"></div></div>
@@ -514,7 +520,8 @@ const FORMS = {
       <input id="supo" placeholder="Other supplier name (if Other)" style="margin-top:6px">
       ${itemBuilder('pu',ch)}
       <div class="row"><div><label>Quantity (<span id="unitLbl">kg</span>)</label><input id="qty" type="number" inputmode="decimal"></div>
-      <div id="rollsWrap"><label>No. of rolls</label><input id="rolls" type="number" inputmode="numeric"></div></div>
+      <div id="rollsWrap"><label>No. of rolls</label><input id="rolls" type="number" inputmode="numeric" oninput="buildWeights()"></div></div>
+      <div id="wWrap"></div>
       <div id="mWrap"><label>Metres per roll</label><input id="mpr" type="number" inputmode="decimal" value="${S.settings.rollLen}"></div>
       <div class="row"><div><label>Rate (₹, optional)</label><input id="rate" type="number" inputmode="decimal"></div>
       <div><label>Bill no. (optional)</label><input id="bill"></div></div>`;
@@ -528,6 +535,13 @@ const FORMS = {
       if(it.g==='FG'&&!it.size) return err('Choose size.');
       const sup=val('sup')==='Other'?val('supo'):val('sup');
       const rolls=rt&&rt.roll?num('rolls'):0;
+      if(rt&&rt.t==='Nonwoven Fabric Rolls'&&rolls>0&&rolls<=60){
+        const ws=[...Array(rolls)].map((_,i)=>num('rw_'+i));
+        if(ws.some(w=>w<=0)) return err('Enter the weight of every roll.');
+        if(sup) it.sup=sup; const base=uid().slice(-4).toUpperCase(), mpr=num('mpr');
+        addTxn('Purchase',ws.map((w,i)=>({it:{...it,rid:base+'-'+(i+1)},q:w,r:1,m:mpr})),{date:val('date')||today(),party:sup,rate:num('rate')||undefined,bill:val('bill')});
+        toast(`Purchase saved: ${rolls} rolls, ${fmt(ws.reduce((a,b)=>a+b,0),2)} kg`); return go('home');
+      }
       if(rt&&rt.roll&&sup) it.sup=sup;
       addTxn('Purchase',[{it,q,r:rolls,m:rt&&rt.metres?rolls*num('mpr'):0}],{date:val('date')||today(),party:sup,rate:num('rate')||undefined,bill:val('bill')});
       toast('Purchase saved'); go('home');
@@ -681,6 +695,10 @@ function vSet(){
 const splitList=(s,n)=>s.split(',').map(x=>x.trim()).filter(Boolean).map(x=>n?+x:x);
 function saveLists(){const st=S.settings;st.suppliers=splitList(val('s_suppliers'));st.gsms=splitList(val('s_gsms'),1).filter(x=>x>0);st.colours=splitList(val('s_colours'));st.wasteColours=splitList(val('s_wcol'));st.variants=splitList(val('s_variants'));st.wastage=num('s_wastage');st.grades=splitList(val('s_grades'));st.rollLen=num('s_rolllen')||1200;st.supQ={};splitList(val('s_supq')).forEach(x=>{const [k,v]=x.split('=').map(y=>y.trim());if(k&&v)st.supQ[k]=v;});st.qualities=[...new Set(Object.values(st.supQ))];save();toast('Lists saved');render();}
 function addSize(){const w=num('nw'),h=num('nh'),g=num('ng');if(!w||!h)return toast('Enter W and H');const n=g?`${w}x${h}x${g}`:`${w}x${h}`;if(S.settings.sizes.some(s=>s.n===n))return toast('Size exists');S.settings.sizes.push({n,w,h,g});save();render();}
+function buildWeights(){const w=$('#wWrap');if(!w)return;const n=Math.min(60,Math.max(0,Math.round(num('rolls'))));const isFab=val('putype')==='RAW|Nonwoven Fabric Rolls';
+  if(!isFab||!n){w.innerHTML='';return;}const old=[...Array(n)].map((_,i)=>($('#rw_'+i)||{}).value||'');
+  w.innerHTML=`<label>Weight of each roll (kg)</label><div class="wlist">${old.map((v,i)=>`<input id="rw_${i}" type="number" inputmode="decimal" placeholder="Roll ${i+1}" value="${v}" oninput="sumWeights()">`).join('')}</div>`;sumWeights();}
+function sumWeights(){const n=Math.round(num('rolls'));let t=0;for(let i=0;i<n;i++)t+=num('rw_'+i);const q=$('#qty');if(q&&t>0)q.value=+t.toFixed(2);}
 function addRule(){const w=num('rw'),b=num('rb'),size=val('rs'),g=num('rg');if(!w||!b||!size)return toast('Enter width, size and bags');if(S.settings.rules.some(r=>r.w===w&&r.size===size&&(r.gsm||0)===g))return toast('Rule exists – edit it in the table');S.settings.rules.push({w,size,bags:b,...(g?{gsm:g}:{})});S.settings.rules.sort((a,b)=>a.w-b.w||(a.gsm||0)-(b.gsm||0));save();render();}
 /* bags-per-roll rule: exact GSM first, else the 'all GSM' rule */
 function findRule(w,size,gsm){const R=S.settings.rules.filter(r=>r.w===w&&r.size===size);return R.find(r=>gsm&&r.gsm===gsm)||R.find(r=>!r.gsm);}
@@ -770,17 +788,17 @@ const swBig=c=>sw(c).replace('class="sw"','class="sw swb"');
 
 function staffGo(flow){SF={flow,step:0,d:{}}; if(!S.settings.staff?.length) SF.step=1; render();}
 function sNext(patch){Object.assign(SF.d,patch||{});SF.step++;render();}
-function sBack(){if(!SF)return; SF.step--; if(SF.flow==='machine'&&SF.step===3&&SF.d.autoSize){SF.step--;delete SF.d.autoSize;} if(SF.step===6)SF.step=5; if(SF.step<(S.settings.staff?.length?0:1)) SF=null; render();}
+function sBack(){if(!SF)return; if(SF.sub){SF.sub=null;render();return;} if(SF.flow==='rollin'&&SF.step===6&&(SF.d.wi||0)>0){SF.d.wi--;render();return;} SF.step--; if(SF.flow==='machine'&&SF.step===3&&SF.d.autoSize){SF.step--;delete SF.d.autoSize;} if(SF.flow==='machine'&&SF.step===6)SF.step=5; if(SF.step<(S.settings.staff?.length?0:1)) SF=null; render();}
 function sHome(){SF=null;render();}
 function tiles(arr,cls=''){return `<div class="stiles ${cls}">${arr.join('')}</div>`;}
 const tile=(inner,on,extra='')=>`<button class="st" onclick="${on}" ${extra}>${inner}</button>`;
 
 /* number pad */
-function pad(field,title,unitIcon){
+function pad(field,title,unitIcon,onOk){
   const v=SF.d[field]??'';
   return `<div class="ptitle">${title}</div><div class="pdisp">${v===''?'<span class="muted">0</span>':fmt(+v,2)} ${unitIcon||''}</div>
   <div class="pad">${[1,2,3,4,5,6,7,8,9,'.',0,'⌫'].map(k=>`<button onclick="pk('${field}','${k}')">${k}</button>`).join('')}</div>
-  <button class="okbig" ${+v>0?'':'disabled'} onclick="sNext()">✓</button>`;
+  <button class="okbig" ${+v>0?'':'disabled'} onclick="${onOk||'sNext()'}">✓</button>`;
 }
 function pk(f,k){let v=String(SF.d[f]??'');if(k==='⌫')v=v.slice(0,-1);else if(k==='.'){if(!v.includes('.'))v=(v||'0')+'.';}else if(v.length<9)v=(v==='0'?'':v)+k;SF.d[f]=v;render();}
 
@@ -821,7 +839,12 @@ function fMachine(){
   if(SF.step===1){
     const fab=posList(it=>it.g==='RAW'&&it.t==='Nonwoven Fabric Rolls');
     if(!fab.length) return `<div class="empty">${rollSVG()} ✕</div><div class="stiles" style="grid-template-columns:1fr;margin-top:20px">${tile(`<div class="flowic" style="height:120px">${truckSVG()}${arrow}${rollSVG('#a5d6a7')}</div>`,"SF={flow:'rollin',step:1,d:{by:SF.d.by}};render()",'style="background:#e3f2fd"')}</div>`;
-    return tiles(fab.map(b=>tile(`<div class="rc">${rollSVG(sw0(b.it.colour))}<div>${big((b.it.width||'?')+'"')}<div class="sub">${swBig(b.it.colour)}${b.it.gsm||''}</div><div class="sub">${supTile(b.it.sup)} ${b.r?fmt(b.r)+' 🧻':''}</div></div></div>`,`sNext({fab:'${esc(key(b.it))}'})`)));
+    const groups=new Map(); fab.forEach(b=>{const k=gkey(b.it);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(b);});
+    if(SF.sub==='roll'){ const list=(groups.get(d.grp)||[]).sort((a,b)=>b.q-a.q);
+      return tiles(list.map(b=>tile(`<div class="rc">${rollSVG(sw0(b.it.colour))}<div>${big(fmt(b.q,1)+' kg')}<div class="sub">${b.r<0.999?pieSVG(b.r):''}${b.it.rid?'<span class="muted">'+esc(b.it.rid)+'</span>':''}</div></div></div>`,`SF.sub=null;sNext({fab:'${esc(key(b.it))}'})`)),'cards'); }
+    return tiles([...groups.entries()].map(([k,list])=>{const b=list[0],n=list.reduce((s,x)=>s+x.r,0);
+      return tile(`<div class="rc">${rollSVG(sw0(b.it.colour))}<div>${big((b.it.width||'?')+'"')}<div class="sub">${swBig(b.it.colour)}${b.it.gsm||''}</div><div class="sub">${supTile(b.it.sup)} ${fmt(n,2)} 🧻</div></div></div>`,
+        list.length===1?`sNext({fab:'${esc(key(b.it))}'})`:`SF.d.grp='${esc(k)}';SF.sub='roll';render()`);}));
   }
   const fb=B.get(d.fab); if(!fb){SF=null;return vStaff();}
   if(SF.step===2){
@@ -891,19 +914,23 @@ function fRollIn(){
   if(SF.step===3) return tiles(st.colours.map(c=>tile(`${swBig(c)}<span class="sn">${esc(c)}</span>`,`sNext({c:'${esc(c)}'})`)),'cols');
   if(SF.step===4) return tiles(st.gsms.map(g=>tile(big(g),`sNext({gsm:${g}})`)),'nums');
   if(SF.step===5) return `<div class="conf">${rollSVG(sw0(d.c))} ×</div>`+pad('n','','🧻');
-  if(SF.step===6) return `<div class="conf">${rollSVG(sw0(d.c))} ⚖</div>`+pad('kg','','kg');
+  if(SF.step===6){ const n=Math.round(+d.n); if(d.wi==null||d.wi>=n) d.wi=Math.min(d.wi||0,n-1);
+    return `<div class="conf">${rollSVG(sw0(d.c))} ⚖</div><div class="ptitle">🧻 ${d.wi+1} / ${n}</div>`+pad('w'+d.wi,'','kg',`rollW()`); }
   if(SF.step===7){
-    const n=+d.n, kg=+d.kg;
+    const n=Math.round(+d.n), ws=[...Array(n)].map((_,i)=>+d['w'+i]||0), kg=ws.reduce((a,b)=>a+b,0);
     return `<div class="conf">${supTile(d.sup)} ${truckSVG()}${arrow}${rollSVG(sw0(d.c))}</div>
+      <div class="wchips">${ws.map(w=>`<span>${fmt(w,1)}</span>`).join('')}</div>
       <div class="conf2">${big(d.w+'"')} ${swBig(d.c)} ${big(d.gsm)}</div>
       <div class="bigcount">${fmt(n)} 🧻 · ${fmt(kg,1)} kg</div>
       <div class="cbtns"><button class="okbig" onclick="saveRollIn()">✓</button></div>`;
   }
 }
+function rollW(){const d=SF.d,n=Math.round(+d.n);d.wi=(d.wi||0)+1;if(d.wi>=n){d.wi=n-1;SF.step++;}render();}
 function saveRollIn(){
   const d=SF.d, st=S.settings, n=+d.n;
   const it={g:'RAW',t:'Nonwoven Fabric Rolls',gsm:d.gsm,colour:d.c,width:d.w,sup:d.sup}; if(st.supQ[d.sup]) it.quality=st.supQ[d.sup];
-  staffSave('Purchase',[{it,q:+d.kg,r:n,m:n*st.rollLen}],{party:d.sup});
+  const N=Math.round(n), base=uid().slice(-4).toUpperCase();
+  staffSave('Purchase',[...Array(N)].map((_,i)=>({it:{...it,rid:base+'-'+(i+1)},q:+d['w'+i],r:1,m:st.rollLen})),{party:d.sup});
   done('+'+fmt(n)+' 🧻');
 }
 
