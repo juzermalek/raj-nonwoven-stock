@@ -1055,7 +1055,7 @@ async function scanFile(f){
 }
 function normRoll(x,sup){
   const st=S.settings, w=+x.width||null, rn=String(x.rollNo||'').trim();
-  const r={sup, gsm:+x.gsm||null, colour:normColour(x.colour), width:w?Math.round(w):null, m:+x.metres||st.rollLen, net:+x.net||null, rollNo:rn};
+  const r={sup, gsm:+x.gsm||null, colour:normColour(x.colour), width:w?Math.round(w):null, m:+x.metres||st.rollLen, net:+(x.net||x.weight||x.netWeight||x.gross)||null, rollNo:rn};
   return r;
 }
 function scanCheck(r){
