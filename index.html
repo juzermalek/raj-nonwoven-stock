@@ -725,6 +725,10 @@ function applyServer(rows){
   const st=rows.filter(r=>r.type==='settings').sort((a,b)=>b.data.at-a.data.at)[0];
   if(st&&st.data.at>(S.settingsAt||0)&&!S.outbox.some(r=>r.type==='settings')){S.settings=st.data.s;S.settingsAt=st.data.at;S._setH=JSON.stringify(S.settings);}
 }
+/* one-tap setup link: …/#connect=<base64 of {u,k}> */
+(function(){const m=location.hash.match(/connect=([^&]+)/);if(!m)return;
+  try{const d=JSON.parse(atob(decodeURIComponent(m[1])));if(d.u&&d.k){SY={url:d.u,k:d.k};localStorage.setItem(SYNC_KEY,JSON.stringify(SY));syncMsg='';setTimeout(()=>toast('✓ Connected to Google Sheet'),300);}}catch(e){}
+  history.replaceState(null,'',location.pathname);})();
 setInterval(()=>sync(),60000); window.addEventListener('online',()=>sync());
 
 /* ================= STAFF MODE: pictures + numbers only ================= */
