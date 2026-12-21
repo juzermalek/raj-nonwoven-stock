@@ -362,6 +362,7 @@ function vHome(){
     <button class="act p" onclick="go('entry','print')">🖨 Send for Printing<small>Plain → Printed</small></button>
     <button class="act o" onclick="go('entry','disp')">🚚 Dispatch / Sale<small>Stock out</small></button>
   </div>
+  ${jobsCard(1)}
   ${lows.length?`<div class="card" style="border-left:4px solid var(--r)"><h2 style="color:var(--r)">Low stock</h2>${lows.map(r=>`<div>${esc(r.t)}: <b class="low">${fmt(rawT[r.t]||0,1)} ${r.u}</b> <span class="muted">(min ${S.settings.min[r.t]})</span></div>`).join('')}</div>`:''}
   <div class="card"><h2>Finished goods by type</h2><table><tr><th>Type</th><th class="n">Pcs</th></tr>
     ${FG_TYPES.map(f=>`<tr><td>${esc(f.t)}</td><td class="n">${fmt(byType[f.t]||0)}</td></tr>`).join('')}</table></div>
@@ -409,13 +410,26 @@ function bagShelf(bags){
       <div class="shelf">${chips}</div>${rows}</div>`;}).join('');
 }
 /* printed bags grouped by job */
+const NOJ='\u0001';
 function printedShelf(list){
-  const J=new Map(); list.forEach(b=>{const j=b.it.job||'— no job name —';if(!J.has(j))J.set(j,[]);J.get(j).push(b);});
+  PJ=[]; const J=new Map(); list.forEach(b=>{const j=b.it.job||NOJ;if(!J.has(j))J.set(j,[]);J.get(j).push(b);});
   return [...J.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([j,l])=>{l.sort((a,b)=>b.q-a.q);const n=l.reduce((s,b)=>s+b.q,0);
     const rows=l.map(b=>{const it=b.it;const sub=[it.grade?dot(gradeC(it.grade))+esc(it.grade):'',it.gsm?it.gsm+' gsm':'',it.sup?esc(it.sup):'',it.variant?esc(it.variant):''].filter(Boolean).join(' · ');
       return `<div class="rrow"><div class="rl"><b>${esc((it.size||'?').replace('x','×'))}</b> ${sw(it.colour)}<b>${esc(it.colour||'—')}</b><span class="gs">${esc(it.t.replace(' Bags',''))}</span><div class="rs">${sub||'—'}</div></div><div class="rv"><b>${fmt(b.q)}</b><small>pcs</small></div></div>`;}).join('');
-    return `<div class="wblock"><div class="wh"><span class="ww" style="font-size:18px">🖨 ${esc(j)}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div>${rows}</div>`;}).join('');
+    const pi=PJ.push(j===NOJ?'\u0000':j)-1, pend=j===NOJ;
+    const head=JE===pi?`<div class="row" style="margin:6px 0"><input id="je_in" list="joblist2" value="${pend?'':esc(j)}" placeholder="Job / party name" autocomplete="off"><button class="btn" onclick="jobRename(${pi})">Save</button><button class="btn sec" onclick="JE=-1;render()">✕</button></div><datalist id="joblist2">${(S.settings.jobs||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`
+      :`<div class="wh"><span class="ww" style="font-size:18px${pend?';color:var(--r)':''}">${pend?'⚠ Job name pending':'🖨 '+esc(j)}</span><span class="wz"><button class="btn sec sm" onclick="JE=${pi};render()">✏${pend?' Add name':''}</button></span><span class="wt">${fmt(n)} pcs</span></div>`;
+    return `<div class="wblock">${head}${rows}</div>`;}).join('');
 }
+function jobsCard(home){const st=S.settings;return `<div class="card cc" style="--a:#9b51e0"><h2>🖨 ${home?"Today's print jobs":'Print jobs'}</h2><div class="muted">Add the day's party / job names here in the morning — staff tap one when sending bags for printing. Remove a job with ✕ when it's finished.</div>
+    <div class="stafflist">${(st.jobs||[]).map((j,i)=>`<div class="srow"><b>${esc(j)}</b><button class="btn sec sm" onclick="if(confirmTap('dj${i}')){S.settings.jobs.splice(${i},1);save();sync();render();}else toast('Tap ✕ again to remove')">✕</button></div>`).join('')||'<div class="muted">No jobs yet.</div>'}</div>
+    <div class="row" style="margin-top:8px"><input id="s_job" placeholder="New job / party name" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="btn" onclick="const j=val('s_job').toUpperCase();if(j){addJob(j);sync();render();toast(j+' added')}">+ Add job</button></div></div>`;}
+/* owner: give / fix a job name on printed bags (ledger move, nothing is deleted) */
+let PJ=[],JE=-1;
+function jobRename(i){const from=PJ[i],to=val('je_in').toUpperCase().trim();if(!to)return toast('Type the job name');
+  const fromJ=from==='\u0000'?undefined:from; if(to===fromJ){JE=-1;return render();}
+  const L=[];[...balances().values()].forEach(b=>{if(b.it.g==='FG'&&b.it.stage==='Printed'&&b.q>0&&(b.it.job||undefined)===fromJ){L.push({it:b.it,q:-b.q});L.push({it:{...b.it,job:to},q:b.q});}});
+  if(!L.length)return; addJob(to); addTxn('Job name',L,{job:to,note:(fromJ||'no name')+' → '+to}); JE=-1; toast('Moved to '+to); render();}
 function addJob(j){const st=S.settings;st.jobs=st.jobs||[];const i=st.jobs.indexOf(j);if(i>=0)st.jobs.splice(i,1);st.jobs.unshift(j);st.jobs=st.jobs.slice(0,30);save();}
 /* roll picker for owner production: tap width → colour → roll (no long dropdown) */
 let RP={};
@@ -783,9 +797,7 @@ function vSet(){
     <div class="btnbar"><button class="btn" onclick="addStaff()">+ Add staff</button></div>
     <label>Owner PIN (to leave staff mode)</label><input id="s_pin" type="number" inputmode="numeric" value="${esc(st.pin||'1234')}">
     <div class="btnbar"><button class="btn" onclick="saveStaff()">Save PIN</button><button class="btn sec" onclick="setMode('staff')">Switch this phone to Staff mode</button></div></div>
-  <div class="card cc" style="--a:#9b51e0"><h2>🖨 Print jobs</h2><div class="muted">Staff tap one of these when sending bags for printing. Newest first.</div>
-    <div class="stafflist">${(st.jobs||[]).map((j,i)=>`<div class="srow"><b>${esc(j)}</b><button class="btn sec sm" onclick="if(confirmTap('dj${i}')){S.settings.jobs.splice(${i},1);save();sync();render();}else toast('Tap ✕ again to remove')">✕</button></div>`).join('')||'<div class="muted">No jobs yet.</div>'}</div>
-    <div class="row" style="margin-top:8px"><input id="s_job" placeholder="New job / customer name"><button class="btn" onclick="const j=val('s_job').toUpperCase();if(j){addJob(j);sync();render();}">+ Add job</button></div></div>
+  ${jobsCard()}
   <div class="card cc" style="--a:#257de0"><h2>☁ Google Sheet sync</h2>
     <div class="muted">Status: <b>${esc(syncLabel())}</b>. Every phone with the same link + key shares one stock.</div>
     <label>Web app URL</label><input id="s_url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(SY.url||'')}">
@@ -1065,12 +1077,12 @@ function fPrint(){
   }
   if(SF.step===3){
     if(!jobs.length){d.job='';d.noJob=1;SF.step=4;return vStaff();}
-    return `<div class="conf">${printSVG()}</div>`+tiles(jobs.slice(0,12).map((j,i)=>tile(`<span class="jobt" style="background:${SERIES[i%SERIES.length]}">${esc(j)}</span>`,`sNext({job:${JSON.stringify(j).replace(/"/g,'&quot;')}})`)),'jobs');
+    return `<div class="conf">${printSVG()}</div>`+tiles([...jobs.slice(0,12).map((j,i)=>tile(`<span class="jobt" style="background:${SERIES[i%SERIES.length]}">${esc(j)}</span>`,`sNext({job:${JSON.stringify(j).replace(/"/g,'&quot;')}})`)),tile(`<span class="jobt" style="background:#8a94a3;font-size:30px">❓</span>`,`sNext({job:''})`)],'jobs');
   }
   if(SF.step===4){
     return `<div class="conf">${bagSVG(g.it.t,sw0(picked[0]?.it.colour))}${arrow}${printSVG()}</div><div class="conf2">${big((g.it.size||'').replace('x','×'))}</div>
       <div class="shelf" style="justify-content:center">${picked.map(b=>`<span class="cchip" style="font-size:18px">${sw(b.it.colour)}<b>${fmt(+d.m[key(b.it)])}</b></span>`).join('')}</div>
-      ${d.job?`<div class="conf2"><span class="jobt" style="background:#6a3fb5">${esc(d.job)}</span></div>`:''}
+      ${d.job?`<div class="conf2"><span class="jobt" style="background:#6a3fb5">${esc(d.job)}</span></div>`:(d.noJob?'':`<div class="conf2"><span class="jobt" style="background:#8a94a3">❓</span></div>`)}
       <div class="bigcount">${fmt(tot)}</div><div class="cbtns"><button class="okbig" onclick="pSave()">✓</button></div>`;
   }
 }
