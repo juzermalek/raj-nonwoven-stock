@@ -50,7 +50,7 @@ function doGet(e) {
 function doPost(e) {
   const d = JSON.parse(e.postData.contents);
   if (d.k !== KEY) return out_({ error: 'Wrong key' });
-  if (d.action === 'read') return out_(readSticker_(d.img));
+  if (d.action === 'read') return out_(d.kind === 'slip' ? readSticker_(d.img, SLIP_PROMPT_, true) : readSticker_(d.img));
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -76,6 +76,17 @@ width (inches, number; on AROMA labels WIDTH may be written like 43" or 43),
 metres (LENGTH/Meter, number, usually 1200), gross (kg), net (kg, N.WT / Net Wt), rollNo (string or "").
 Handwriting: read digits carefully. If a value is unreadable use null.
 Return JSON only: {"supplier":"KALSON|AARCH|AROMA|UNKNOWN","kind":"sticker|packing_list","rolls":[{...}]}`;
+// ---- Read a handwritten sale slip (notebook page) ----
+const SLIP_PROMPT_ = `This is a handwritten notebook page from a non-woven bag factory in India: a SALE / dispatch slip.
+Top line usually has the party name (and city) and a date like 21/12/26. Then numbered lines, one bundle per line, like
+"14x19 - white 3600" or "12x16 - L.Y 2500 Red 2500". One line can contain two sizes.
+Colour short forms: L.Y = L Yellow, G.Y = G Yellow, R.G = R Green, M.B = M Blue, R.B = R Blue. Other colours: White, Black, Grey,
+Ivory, Beige, Orange, Red, Pink, Mix.
+Rules: read digits very carefully. If a number is crossed out and another number is written above or near it, use the NEW number.
+Words written ABOVE a line (small, squeezed in) belong to that line - add them to it.
+Write each numbered line as plain text: size then colour qty pairs, e.g. "12x16 GY 1500 Beige 1500 Orange 2000"
+(use the short forms LY GY RG MB RB, other colours in full). Do not include the line number.
+Return JSON only: {"party":"name (city) or empty","date":"YYYY-MM-DD or empty","lines":["...","..."]}`;
 // Finds Google's current fast Gemini models by itself, so a retired model never breaks scanning.
 function models_() {
   const p = PropertiesService.getScriptProperties();
@@ -95,14 +106,16 @@ function models_() {
   const list = [cached].concat(found, ['gemini-flash-lite-latest', 'gemini-flash-latest']).filter(Boolean);
   return list.filter((m, i) => list.indexOf(m) === i).slice(0, 5);
 }
-function readSticker_(b64) {
+function readSticker_(b64, prompt, strong) {
   if (!GEMINI_KEY) return { error: 'No GEMINI_KEY in Apps Script' };
   const errs = [];
-  for (const m of models_()) {
+  let ms = models_();
+  if (strong) ms = ms.filter(m => !/lite/.test(m)).concat(ms.filter(m => /lite/.test(m)));
+  for (const m of ms) {
     const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent?key=' + GEMINI_KEY, {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       payload: JSON.stringify({
-        contents: [{ parts: [{ text: PROMPT_ }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] }],
+        contents: [{ parts: [{ text: prompt || PROMPT_ }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] }],
         generationConfig: { responseMimeType: 'application/json', temperature: 0 }
       })
     });
@@ -116,7 +129,7 @@ function readSticker_(b64) {
       const j = JSON.parse(txt);
       const parts = j.candidates[0].content.parts.filter(x => x.text && !x.thought);
       const out = JSON.parse(parts[parts.length - 1].text);
-      PropertiesService.getScriptProperties().setProperty('GEMINI_MODEL', m);
+      if (!strong) PropertiesService.getScriptProperties().setProperty('GEMINI_MODEL', m);
       return { result: out, model: m };
     } catch (e) { errs.push(m + ': could not read answer'); }
   }

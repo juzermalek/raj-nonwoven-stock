@@ -432,6 +432,24 @@ function jobRename(i){const from=PJ[i],to=val('je_in').toUpperCase().trim();if(!
   const L=[];[...balances().values()].forEach(b=>{if(b.it.g==='FG'&&b.it.stage==='Printed'&&b.q>0&&(b.it.job||undefined)===fromJ){L.push({it:b.it,q:-b.q});L.push({it:{...b.it,job:to},q:b.q});}});
   if(!L.length)return; addJob(to); addTxn('Job name',L,{job:to,note:(fromJ||'no name')+' → '+to}); JE=-1; toast('Moved to '+to); render();}
 function addJob(j){const st=S.settings;st.jobs=st.jobs||[];const i=st.jobs.indexOf(j);if(i>=0)st.jobs.splice(i,1);st.jobs.unshift(j);st.jobs=st.jobs.slice(0,30);save();}
+async function slipPhoto(){
+  const st=m=>{const e=$('#slipst');if(e)e.innerHTML=m;};
+  if(!SY.url){st('<span class="low">Connect the Google Sheet first (Settings).</span>');return;}
+  const f=await new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>res(i.files[0]);i.click();});
+  if(!f)return; st('⏳ Reading the slip… (10–30 sec)');
+  try{
+    const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('Not a photo'));im.src=URL.createObjectURL(f);});
+    const M=2000,sc=Math.min(1,M/Math.max(img.width,img.height)),c=document.createElement('canvas');
+    c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    const r=await (await fetch(SY.url,{method:'POST',body:JSON.stringify({k:SY.k,action:'read',kind:'slip',img:c.toDataURL('image/jpeg',0.88).split(',')[1]})})).json();
+    if(r.error) throw new Error(r.error);
+    const res=r.result||{}; if(!Array.isArray(res.lines)) throw new Error('The Google script is the old version — update it to read slips.');
+    if(!res.lines.length) throw new Error('No lines found. Take the photo straight, in good light.');
+    $('#slip').value=res.lines.join('\n'); if(res.party&&!val('sparty')) $('#sparty').value=res.party;
+    if(/^\d{4}-\d\d-\d\d$/.test(res.date||'')&&$('#date')) $('#date').value=res.date;
+    slipPrev(); st(`✓ ${res.lines.length} lines read — <b>check them against the slip</b> before saving.`);
+  }catch(e){st('<span class="low">Could not read: '+esc(String(e.message||e).slice(0,180))+'</span>');}
+}
 /* ---- sale slip: parse notebook shorthand "14x19 white 3600 LY 1100" ---- */
 function slipParse(txt){const items=[],bad=[];let bundles=0;
   String(txt||'').split(/\n/).forEach(line=>{let size='',words=[],got=0;
@@ -732,6 +750,8 @@ const FORMS = {
       <div class="row"><div><label>Bag type</label><select id="stype" onchange="slipPrev()">${opt(types,'','— choose —')}</select></div>
       <div><label>Category</label><select id="sgrade" onchange="slipPrev()">${opt(st.grades,'','— choose —')}</select></div>
       <div><label>Variant</label><select id="svariant" onchange="slipPrev()">${opt(st.variants,'','— any —')}</select></div></div>
+      <button type="button" class="btn" style="width:100%;margin-top:10px;font-size:17px;background:#00897b" onclick="slipPhoto()">📷 Photo of the slip — fill lines automatically</button>
+      <div id="slipst" class="muted" style="margin-top:4px"></div>
       <label>Slip — one bundle per line, same as the notebook</label>
       <textarea id="slip" rows="9" style="font-size:15px" oninput="slipPrev()" placeholder="10x14 white 6500 ivory 500&#10;14x19 GY 2500 LY 1100&#10;16x21 RG 1000 beige 1000 orange 1000"></textarea>
       <div class="muted" style="font-size:12px">Short names work: LY = L Yellow, GY = G Yellow, RG = R Green, MB = M Blue. Line numbers (1, 2, 3…) are ignored. A line can have two sizes.</div>
