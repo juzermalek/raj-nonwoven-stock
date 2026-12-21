@@ -290,7 +290,7 @@ function ibFields(p){
     if(rt.gsm) h+=`<div><label>GSM</label><select id="${p}gsm">${opt(st.gsms,'','— choose —')}</select></div>`;
     if(rt.colour) h+=`<div><label>Colour</label><select id="${p}colour">${opt(st.colours,'','— choose —')}</select></div>`;
     if(rt.size) h+=`<div><label>Size</label><select id="${p}size">${opt(st.sizes.map(s=>s.n),'','— choose —')}</select></div>`;
-    if(rt.width) h+=`<div><label>Roll width (inch)</label><select id="${p}width">${opt(st.rules.filter((r,i,a)=>a.findIndex(x=>x.w===r.w)===i).map(r=>({v:r.w,l:r.w+'" → '+r.size})),'','— choose —')}</select></div>`;
+    if(rt.width) h+=`<div><label>Roll width (inch)</label><select id="${p}width">${opt(st.rules.filter((r,i,a)=>a.findIndex(x=>x.w===r.w)===i).map(r=>({v:r.w,l:r.w+'" → '+[...new Set(st.rules.filter(x=>x.w===r.w).map(x=>x.size))].join(' / ')})),'','— choose —')}</select></div>`;
     if(rt.roll&&!$('#sup')) h+=`<div><label>Company</label><select id="${p}sup">${opt(st.suppliers,'','— not known —')}</select></div>`;
     if(rt.quality) h+=`<div><label>Quality</label><select id="${p}quality">${opt(st.qualities,st.supQ[val('sup')]||'')}</select></div>`;
     h+='</div>';
@@ -406,12 +406,12 @@ function bagShelf(bags){
 }
 function vDash(){
   const st=S.settings, all=[...balances().values()].filter(b=>Math.abs(b.q)>0.0001||b.r);
-  const rollSize=w=>(st.rules.find(r=>r.w===w)||{}).size||'';
+  const rollSize=w=>[...new Set(st.rules.filter(r=>r.w===w).map(r=>r.size))].join(' / ');
   const pass=(b,isRoll)=>{const it=b.it;
     if(DF.colour&&it.colour!==DF.colour) return false;
     if(DF.gsm&&String(it.gsm||'')!==DF.gsm) return false;
     if(DF.sup&&(it.sup||'')!==DF.sup) return false;
-    if(DF.size&&(isRoll?rollSize(it.width):it.size)!==DF.size) return false;
+    if(DF.size&&!(isRoll?rollSize(it.width).split(' / ').includes(DF.size):it.size===DF.size)) return false;
     return true;};
   const srt=(a,b,f)=>f.map(k=>String(a.it[k]??'').localeCompare(String(b.it[k]??''),undefined,{numeric:true})).find(x=>x)||0;
   const rollsG=new Map(); all.filter(b=>b.it.g==='RAW'&&b.it.t==='Nonwoven Fabric Rolls'&&pass(b,1)).forEach(b=>{const k=gkey(b.it);if(!rollsG.has(k))rollsG.set(k,{it:{...b.it,rid:undefined},q:0,r:0,m:0});const g=rollsG.get(k);g.q+=b.q;g.r+=b.r;g.m+=b.m;});
@@ -553,6 +553,7 @@ const FORMS = {
       const lines=[{it:fb.it,q:-kg,r:-rolls,m:-m},{it:out,q:pcs}];
       const hb=B.get(val('phan')), hkg=num('phkg');
       if(hb&&hkg>0){ if(hkg>hb.q+0.001) return err('Not enough handle roll in stock.'); lines.push({it:hb.it,q:-hkg}); }
+      if(!$('#plearn').checked) learnRule(fb.it,size,pcs,m);
       if($('#plearn').checked){
         if(m>0&&fb.it.width){ const g=fb.it.gsm||undefined, r=S.settings.rules.find(x=>x.w===fb.it.width&&x.size===size&&(x.gsm||undefined)===g); const per=Math.round(pcs*S.settings.rollLen/m);
           if(r) r.bags=per; else S.settings.rules.push({w:fb.it.width,size,bags:per,...(g?{gsm:g}:{})}); }
@@ -671,6 +672,9 @@ function pCalc(mode){
   if(!t||!size){box.innerHTML='Choose bag type and size.';return;}
   const rule=fb.it.width&&findRule(fb.it.width,size,fb.it.gsm);
   let pcs=0, html='';
+  if(rule&&!rule.bags){
+    box.innerHTML=`<b>Bag count for ${fb.it.width}" → ${size} not known yet.</b><div class="muted">Type the actual bags made below — it will be saved and used for the next rolls.</div>`;return;
+  }
   if(rule){
     pcs=Math.round(rule.bags*m/st.rollLen);
     html=`<b>${fmt(rule.bags)} bags / ${st.rollLen} m roll</b> × ${fmt(m,1)} m = <b>${fmt(pcs)} pcs</b><div class="muted">${fb.it.width}" roll → ${size} (from roll table in Settings)</div>`;
@@ -711,7 +715,7 @@ function vSet(){
     <div class="btnbar"><button class="btn" onclick="saveLists()">Save lists</button></div></div>
   <div class="card"><h2>Roll width → bags per roll</h2><div class="muted">Bags from one full ${st.rollLen} m roll. A rule with a GSM is used for that GSM; “all” is used for the rest.</div>
     <table><tr><th>Roll width</th><th>Bag size</th><th>GSM</th><th class="n">Bags / roll</th><th></th></tr>
-    ${st.rules.map((r,i)=>`<tr><td>${r.w}"</td><td>${esc(r.size)}</td><td>${r.gsm||'<span class="muted">all</span>'}</td><td class="n"><input type="number" value="${r.bags}" style="width:90px;padding:6px" onchange="S.settings.rules[${i}].bags=+this.value;save();toast('Saved')"></td><td><button class="btn sec sm" onclick="S.settings.rules.splice(${i},1);save();render()">✕</button></td></tr>`).join('')}</table>
+    ${st.rules.map((r,i)=>`<tr><td>${r.w}"</td><td>${esc(r.size)}</td><td>${r.gsm||'<span class="muted">all</span>'}</td><td class="n"><input type="number" placeholder="?" value="${r.bags||''}" style="width:90px;padding:6px" onchange="S.settings.rules[${i}].bags=+this.value;save();toast('Saved')"></td><td><button class="btn sec sm" onclick="S.settings.rules.splice(${i},1);save();render()">✕</button></td></tr>`).join('')}</table>
     <div class="row3" style="margin-top:8px"><input id="rw" type="number" placeholder='Width "'><select id="rs">${opt(st.sizes.map(s=>s.n),'')}</select><select id="rg">${opt(st.gsms,'','All GSM')}</select></div><input id="rb" type="number" placeholder="Bags per roll" style="margin-top:8px">
     <div class="btnbar"><button class="btn sm" onclick="addRule()">+ Add roll rule</button></div></div>
   <div class="card"><h2>Bag sizes (inches)</h2><div class="muted">Width × Height, gusset 0 for flat bags (D-cut). Used for auto pcs/kg.</div>
@@ -755,6 +759,8 @@ function buildWeights(){const w=$('#wWrap');if(!w)return;const n=Math.min(60,Mat
 function sumWeights(){const n=Math.round(num('rolls'));let t=0;for(let i=0;i<n;i++)t+=num('rw_'+i);const q=$('#qty');if(q&&t>0)q.value=+t.toFixed(2);}
 function addRule(){const w=num('rw'),b=num('rb'),size=val('rs'),g=num('rg');if(!w||!b||!size)return toast('Enter width, size and bags');if(S.settings.rules.some(r=>r.w===w&&r.size===size&&(r.gsm||0)===g))return toast('Rule exists – edit it in the table');S.settings.rules.push({w,size,bags:b,...(g?{gsm:g}:{})});S.settings.rules.sort((a,b)=>a.w-b.w||(a.gsm||0)-(b.gsm||0));save();render();}
 /* bags-per-roll rule: exact GSM first, else the 'all GSM' rule */
+/* first real count for a roll size with unknown bags (0) is saved automatically */
+function learnRule(roll,size,pcs,m){const r=findRule(roll.width,size,roll.gsm);if(r&&!r.bags&&pcs>0&&m>0){r.bags=Math.round(pcs*S.settings.rollLen/m);save();}}
 function findRule(w,size,gsm){const R=S.settings.rules.filter(r=>r.w===w&&r.size===size);return R.find(r=>gsm&&r.gsm===gsm)||R.find(r=>!r.gsm);}
 const FACES=['👨','🧔','👳‍♂️','👴','👦','🧑','👩','👵','👧','🙂'];let pickedFace='👨';
 function addStaff(){const n=val('s_sname');if(!n)return toast('Type the name first');const st=S.settings;st.staff=st.staff||[];
@@ -924,7 +930,7 @@ function fMachine(){
     d._calc={m,kg,pcs};
     return `<div class="conf">${rollSVG(sw0(fb.it.colour))}${arrow}${bagSVG(d.t,sw0(fb.it.colour))}</div>
       <div class="conf2">${big(d.size.replace('x','×'))} ${swBig(fb.it.colour)}</div>
-      <div class="bigcount">${fmt(pcs)}</div>
+      <div class="bigcount">${pcs?fmt(pcs):'?'}</div>${pcs?'':'<div class="ptitle">✎ ⬇</div>'}
       <div class="cbtns"><button class="edit" onclick="SF.step=6;SF.d.pcs='';render()">✎</button><button class="okbig" ${pcs>0?'':'disabled'} onclick="saveMachine()">✓</button></div>`;
   }
   if(SF.step===6) return `<div class="conf">${bagSVG(d.t,sw0(fb.it.colour))}</div>`+pad('pcs','',''); // then step 7 → back to confirm
@@ -935,6 +941,7 @@ function saveMachine(){
   if(c.kg>fb.q+0.01){toast('⚠ kg');return;}
   const out={g:'FG',t:d.t,size:d.size,colour:fb.it.colour,gsm:fb.it.gsm,stage:'Plain'};
   if(d.t==='W-Cut Bags') out.cat=CAT2; if(fb.it.sup) out.sup=fb.it.sup; if(fb.it.quality) out.grade=fb.it.quality;
+  learnRule(fb.it,d.size,c.pcs,c.m);
   staffSave('Production',[{it:fb.it,q:-+c.kg.toFixed(2),r:-d.f,m:-+c.m.toFixed(1)},{it:out,q:c.pcs}]);
   done('+'+fmt(c.pcs));
 }
