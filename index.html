@@ -82,6 +82,7 @@ body.staff nav{display:none}body.staff main{max-width:640px}
 .rs{font-size:12px;color:var(--m);margin-top:2px}.rv{text-align:right;white-space:nowrap}.rv b{font-size:18px}.rv small{display:block;color:var(--m);font-size:12px}
 details.full summary{color:var(--b);font-weight:600;font-size:13px;padding:6px 0;cursor:pointer}
 .cchip{display:inline-flex;align-items:center;gap:2px;background:var(--bg);border-radius:14px;padding:4px 10px 4px 6px;font-size:13px}.cchip b{margin-left:4px}
+.jobt{display:inline-block;color:#fff;font-weight:800;font-size:18px;border-radius:12px;padding:12px 14px;line-height:1.2}.stiles.jobs{grid-template-columns:1fr 1fr}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{min-width:560px}.tw td,.tw th{white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid var(--b);background:var(--bl)}
 .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.fl select{padding:8px;font-size:14px}
 .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
@@ -165,7 +166,7 @@ const FG_TYPES = [
 ];
 const CAT1 = 'Cat 1 – Purchase & Sell', CAT2 = 'Cat 2 – Make, Print & Sell';
 const STAGES = ['Plain','Printed'];
-const KEYF = ['g','t','cat','size','colour','gsm','width','sup','quality','grade','variant','stage','rid'];
+const KEYF = ['g','t','cat','size','colour','gsm','width','sup','quality','grade','variant','stage','rid','job'];
 const gkey = it=>key({...it,rid:undefined}); // roll type without roll no.
 const WASTE = 'C Category (Waste)';
 
@@ -236,10 +237,10 @@ function tags(it){
   if(it.quality) a.push(`<span class="tag c">${esc(it.quality)}</span>`);
   if(it.grade) a.push(`<span class="tag ${it.grade===WASTE?'p':'c'}">${esc(it.grade)}</span>`);
   if(it.variant) a.push(`<span class="tag">${esc(it.variant)}</span>`);
-  if(it.stage==='Printed') a.push(`<span class="tag p">Printed</span>`);
+  if(it.stage==='Printed') a.push(`<span class="tag p">Printed${it.job?' · '+esc(it.job):''}</span>`);
   return a.join('');
 }
-const label = it=>[it.t, it.cat&&it.cat.split(' –')[0], it.size, it.colour, it.gsm&&it.gsm+' gsm', it.width&&it.width+'"', it.sup, it.rid&&'roll '+it.rid, it.quality, it.grade, it.variant, it.stage==='Printed'&&'Printed'].filter(Boolean).join(' · ');
+const label = it=>[it.t, it.cat&&it.cat.split(' –')[0], it.size, it.colour, it.gsm&&it.gsm+' gsm', it.width&&it.width+'"', it.sup, it.rid&&'roll '+it.rid, it.quality, it.grade, it.variant, it.stage==='Printed'&&'Printed', it.job&&'job '+it.job].filter(Boolean).join(' · ');
 
 function balances(){
   const m = new Map();
@@ -405,6 +406,15 @@ function bagShelf(bags){
     return `<div class="wblock"><div class="wh"><span class="ww">${esc(z.replace('x','×'))}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div>
       <div class="shelf">${chips}</div>${rows}</div>`;}).join('');
 }
+/* printed bags grouped by job */
+function printedShelf(list){
+  const J=new Map(); list.forEach(b=>{const j=b.it.job||'— no job name —';if(!J.has(j))J.set(j,[]);J.get(j).push(b);});
+  return [...J.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([j,l])=>{l.sort((a,b)=>b.q-a.q);const n=l.reduce((s,b)=>s+b.q,0);
+    const rows=l.map(b=>{const it=b.it;const sub=[it.grade?dot(gradeC(it.grade))+esc(it.grade):'',it.gsm?it.gsm+' gsm':'',it.sup?esc(it.sup):'',it.variant?esc(it.variant):''].filter(Boolean).join(' · ');
+      return `<div class="rrow"><div class="rl"><b>${esc((it.size||'?').replace('x','×'))}</b> ${sw(it.colour)}<b>${esc(it.colour||'—')}</b><span class="gs">${esc(it.t.replace(' Bags',''))}</span><div class="rs">${sub||'—'}</div></div><div class="rv"><b>${fmt(b.q)}</b><small>pcs</small></div></div>`;}).join('');
+    return `<div class="wblock"><div class="wh"><span class="ww" style="font-size:18px">🖨 ${esc(j)}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div>${rows}</div>`;}).join('');
+}
+function addJob(j){const st=S.settings;st.jobs=st.jobs||[];const i=st.jobs.indexOf(j);if(i>=0)st.jobs.splice(i,1);st.jobs.unshift(j);st.jobs=st.jobs.slice(0,30);save();}
 function vDash(){
   const st=S.settings, all=[...balances().values()].filter(b=>Math.abs(b.q)>0.0001||b.r);
   const rollSize=w=>[...new Set(st.rules.filter(r=>r.w===w).map(r=>r.size))].join(' / ');
@@ -417,7 +427,8 @@ function vDash(){
   const srt=(a,b,f)=>f.map(k=>String(a.it[k]??'').localeCompare(String(b.it[k]??''),undefined,{numeric:true})).find(x=>x)||0;
   const rollsG=new Map(); all.filter(b=>b.it.g==='RAW'&&b.it.t==='Nonwoven Fabric Rolls'&&pass(b,1)).forEach(b=>{const k=gkey(b.it);if(!rollsG.has(k))rollsG.set(k,{it:{...b.it,rid:undefined},q:0,r:0,m:0});const g=rollsG.get(k);g.q+=b.q;g.r+=b.r;g.m+=b.m;});
   const rolls=[...rollsG.values()].sort((a,b)=>srt(a,b,['sup','width','gsm','colour']));
-  const bags=all.filter(b=>b.it.g==='FG'&&pass(b,0)).sort((a,b)=>srt(a,b,['t','size','colour','gsm','sup','grade']));
+  const allBags=all.filter(b=>b.it.g==='FG'&&pass(b,0)).sort((a,b)=>srt(a,b,['t','size','colour','gsm','sup','grade']));
+  const bags=allBags.filter(b=>b.it.stage!=='Printed'), printed=allBags.filter(b=>b.it.stage==='Printed');
   const sups=[...new Set([...st.suppliers,...all.map(b=>b.it.sup).filter(Boolean)])];
   const sel=(k,l,arr)=>`<div><label>${l}</label><select onchange="DF.${k}=this.value;render()">${opt(arr.map(String),DF[k],'All')}</select></div>`;
   const tot=(a,f)=>a.reduce((s,b)=>s+(b[f]||0),0), d=v=>v?esc(v):'<span class="muted">—</span>';
@@ -455,7 +466,7 @@ function vDash(){
     ${sel('colour','Colour',[...st.wasteColours,...st.colours])}${sel('size','Size',st.sizes.map(x=>x.n))}${sel('gsm','GSM',st.gsms)}${sel('sup','Company',sups)}</div>
     ${Object.values(DF).some(Boolean)?`<div class="btnbar"><button class="btn sec sm" onclick="DF={colour:'',size:'',gsm:'',sup:''};render()">Clear filters</button></div>`:''}</div>
   <div class="hero">
-    <div class="hk" style="background:linear-gradient(135deg,#257de0,#0f4a96)"><span>🛍 Finished bags</span><b>${fmt(bagTot)}</b><small>pcs</small></div>
+    <div class="hk" style="background:linear-gradient(135deg,#257de0,#0f4a96)"><span>🛍 Plain bags</span><b>${fmt(bagTot)}</b><small>pcs${printed.length?' · 🖨 '+fmt(tot(printed,'q'))+' printed':''}</small></div>
     <div class="hk" style="background:linear-gradient(135deg,#00b894,#00775f)"><span>🧻 Fabric rolls</span><b>${fmt(tot(rolls,'r'))}</b><small>${fmt(tot(rolls,'m'))} m</small></div>
     <div class="hk" style="background:linear-gradient(135deg,#f47230,#b84a12)"><span>⚖ Fabric weight</span><b>${fmt(tot(rolls,'q'),1)}</b><small>kg</small></div>
     <div class="hk" style="background:linear-gradient(135deg,#9b51e0,#5b2a99)"><span>📦 Stock lines</span><b>${fmt(rolls.length+bags.length)}</b><small>${fmt(rolls.length)} roll · ${fmt(bags.length)} bag</small></div>
@@ -474,7 +485,7 @@ function vDash(){
       <td class="n">${fmt(b.r)}</td><td class="n">${fmt(b.m)}</td><td class="n ${b.q<0?'low':''}">${fmt(b.q,1)}</td></tr>`).join('')||'<tr><td colspan="9" class="muted">No fabric rolls in stock. Add a Purchase.</td></tr>'}
     ${rolls.length?`<tr class="tot"><td colspan="6">Total</td><td class="n">${fmt(tot(rolls,'r'))}</td><td class="n">${fmt(tot(rolls,'m'))}</td><td class="n">${fmt(tot(rolls,'q'),1)}</td></tr>`:''}
   </table></div></details></div>
-  <div class="card cc" style="--a:#257de0"><h2>🛍 Bags in stock <span class="muted">· ${fmt(bagTot)} pcs</span></h2>
+  <div class="card cc" style="--a:#257de0"><h2>🛍 Plain bags in stock <span class="muted">· ${fmt(bagTot)} pcs</span></h2>
     ${bagShelf(bags)}
     <details class="full"><summary>Show full table</summary><div class="tw"><table class="ct">
     <tr><th>Bag type</th><th>Size</th><th>Colour</th><th>GSM</th><th>Company</th><th>Category</th><th>Variant</th><th>Stage</th><th class="n">Pcs</th></tr>
@@ -482,6 +493,7 @@ function vDash(){
       <td>${b.it.grade?`<span class="pill">${dot(gradeC(b.it.grade))}${esc(b.it.grade)}</span>`:d()}</td><td>${d(b.it.variant)}</td><td>${b.it.stage==='Printed'?'<span class="tag p">Printed</span>':d(b.it.stage)}</td><td class="n ${b.q<0?'low':''}"><b>${fmt(b.q)}</b></td></tr>`).join('')||'<tr><td colspan="9" class="muted">No bags match.</td></tr>'}
     ${bags.length?`<tr class="tot"><td colspan="8">Total</td><td class="n">${fmt(bagTot)}</td></tr>`:''}
   </table></div></details></div>
+  ${printed.length?`<div class="card cc" style="--a:#9b51e0"><h2>🖨 Printed bags (for jobs) <span class="muted">· ${fmt(tot(printed,'q'))} pcs</span></h2>${printedShelf(printed)}</div>`:''}
   ${bags.length?`<div class="card cc" style="--a:#f47230"><h2>Bags — Size × Colour (pcs)</h2><div class="tw"><table class="ct">
     <tr><th>Size</th>${cols.map(c=>`<th class="n">${esc(c)}</th>`).join('')}<th class="n">Total</th></tr>
     ${sizes.map(sz=>`<tr><td><b>${esc(sz)}</b></td>${cols.map(c=>`<td class="n">${pv(sz,c)?fmt(pv(sz,c)):'–'}</td>`).join('')}<td class="n"><b>${fmt(pv(sz))}</b></td></tr>`).join('')}
@@ -612,14 +624,17 @@ const FORMS = {
       <div><label>Colour used (kg)</label><input id="prck" type="number" inputmode="decimal"></div>
       <div><label>Chemical</label><select id="prch">${opt(chem.map(b=>({v:key(b.it),l:`${fmt(b.q,2)} ltr`})),'','— none —')}</select></div>
       <div><label>Chemical used (ltr)</label><input id="prchk" type="number" inputmode="decimal"></div></div>
-      <label>Print job / design note</label><input id="prnote" placeholder="e.g. design no., order ref">`;
+      <label>Job / customer (printed for)</label><input id="prjob" list="joblist" placeholder="e.g. job name" autocomplete="off">
+      <datalist id="joblist">${(S.settings.jobs||[]).map(j=>`<option value="${esc(j)}">`).join('')}</datalist>
+      <label>Design / note (optional)</label><input id="prnote" placeholder="e.g. design no.">`;
     },
     save(){
       const B=balances(), fb=B.get(val('prfrom')), q=Math.round(num('prq'));
       if(!fb) return err('Choose plain bags.'); if(q<=0) return err('Enter quantity.'); if(q>fb.q) return err(`Only ${fmt(fb.q)} pcs in stock.`);
-      const lines=[{it:fb.it,q:-q},{it:{...fb.it,stage:'Printed'},q}];
+      const job=val('prjob').toUpperCase(); if(!job) return err('Enter the job / customer name.');
+      const lines=[{it:fb.it,q:-q},{it:{...fb.it,stage:'Printed',job},q}]; addJob(job);
       for(const [s,k] of [['prc','prck'],['prch','prchk']]){const b=B.get(val(s)),n=num(k); if(b&&n>0){ if(n>b.q+0.001) return err('Not enough '+b.it.t+' in stock.'); lines.push({it:b.it,q:-n}); }}
-      addTxn('Printing',lines,{date:val('date')||today(),note:val('prnote')});
+      addTxn('Printing',lines,{date:val('date')||today(),note:val('prnote'),job});
       toast(`${fmt(q)} pcs moved to Printed`); go('home');
     }},
   disp:{title:'🚚 Dispatch / Sale', sub:'Bags or material going out', cls:'o',
@@ -737,6 +752,9 @@ function vSet(){
     <div class="btnbar"><button class="btn" onclick="addStaff()">+ Add staff</button></div>
     <label>Owner PIN (to leave staff mode)</label><input id="s_pin" type="number" inputmode="numeric" value="${esc(st.pin||'1234')}">
     <div class="btnbar"><button class="btn" onclick="saveStaff()">Save PIN</button><button class="btn sec" onclick="setMode('staff')">Switch this phone to Staff mode</button></div></div>
+  <div class="card cc" style="--a:#9b51e0"><h2>🖨 Print jobs</h2><div class="muted">Staff tap one of these when sending bags for printing. Newest first.</div>
+    <div class="stafflist">${(st.jobs||[]).map((j,i)=>`<div class="srow"><b>${esc(j)}</b><button class="btn sec sm" onclick="if(confirmTap('dj${i}')){S.settings.jobs.splice(${i},1);save();sync();render();}else toast('Tap ✕ again to remove')">✕</button></div>`).join('')||'<div class="muted">No jobs yet.</div>'}</div>
+    <div class="row" style="margin-top:8px"><input id="s_job" placeholder="New job / customer name"><button class="btn" onclick="const j=val('s_job').toUpperCase();if(j){addJob(j);sync();render();}">+ Add job</button></div></div>
   <div class="card cc" style="--a:#257de0"><h2>☁ Google Sheet sync</h2>
     <div class="muted">Status: <b>${esc(syncLabel())}</b>. Every phone with the same link + key shares one stock.</div>
     <label>Web app URL</label><input id="s_url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(SY.url||'')}">
@@ -849,7 +867,7 @@ const swBig=c=>sw(c).replace('class="sw"','class="sw swb"');
 
 function staffGo(flow){SF={flow,step:0,d:{}}; if(!S.settings.staff?.length) SF.step=1; render();}
 function sNext(patch){Object.assign(SF.d,patch||{});SF.step++;render();}
-function sBack(){if(!SF)return; if(SF.sub){SF.sub=null;render();return;} if(SF.flow==='rollin'&&SF.step===6&&(SF.d.wi||0)>0){SF.d.wi--;render();return;} SF.step--; if(SF.flow==='machine'&&SF.step===3&&SF.d.autoSize){SF.step--;delete SF.d.autoSize;} if(SF.flow==='machine'&&SF.step===6)SF.step=5; if(SF.step<(S.settings.staff?.length?0:1)) SF=null; render();}
+function sBack(){if(!SF)return; if(SF.sub){SF.sub=null;render();return;} if(SF.flow==='print'&&SF.step===4&&SF.d.noJob){SF.step=2;delete SF.d.noJob;render();return;} if(SF.flow==='rollin'&&SF.step===6&&(SF.d.wi||0)>0){SF.d.wi--;render();return;} SF.step--; if(SF.flow==='machine'&&SF.step===3&&SF.d.autoSize){SF.step--;delete SF.d.autoSize;} if(SF.flow==='machine'&&SF.step===6)SF.step=5; if(SF.step<(S.settings.staff?.length?0:1)) SF=null; render();}
 function sHome(){SF=null;render();}
 function tiles(arr,cls=''){return `<div class="stiles ${cls}">${arr.join('')}</div>`;}
 const tile=(inner,on,extra='')=>`<button class="st" onclick="${on}" ${extra}>${inner}</button>`;
@@ -1000,18 +1018,24 @@ function saveRollIn(){
 
 /* --- plain bags sent for printing --- */
 function fPrint(){
-  const d=SF.d, pl=posList(it=>it.g==='FG'&&it.stage!=='Printed');
+  const d=SF.d, pl=posList(it=>it.g==='FG'&&it.stage!=='Printed'), jobs=S.settings.jobs||[];
   if(SF.step===1){
     if(!pl.length) return `<div class="empty">${bagSVG('D-Cut')} ✕</div>`;
     return tiles(pl.map(b=>tile(`${gradeBar(b.it.grade)}<div class="rc">${bagSVG(b.it.t,sw0(b.it.colour))}<div>${big((b.it.size||'?').replace('x','×'))}<div class="sub">${swBig(b.it.colour)}</div><div class="sub qty">${fmt(b.q)}</div></div></div>`,`sNext({k:'${esc(key(b.it))}'})`)),'cards');
   }
   const b=balances().get(d.k); if(!b){SF=null;return vStaff();}
   if(SF.step===2) return `<div class="conf">${bagSVG(b.it.t,sw0(b.it.colour))}${arrow}${printSVG()}</div>`+pad('q','',`<small class="muted">/ ${fmt(b.q)}</small>`);
-  if(SF.step===3){
+  if(SF.step===3){ // which job (owner adds job names; staff tap one)
     const q=Math.round(+d.q);
     if(q>b.q){SF.step=2;SF.d.q='';toast('⚠ '+fmt(b.q));return vStaff();}
+    if(!jobs.length){d.job='';d.noJob=1;SF.step=4;return vStaff();}
+    return `<div class="conf">${printSVG()}</div>`+tiles(jobs.slice(0,12).map((j,i)=>tile(`<span class="jobt" style="background:${SERIES[i%SERIES.length]}">${esc(j)}</span>`,`sNext({job:${JSON.stringify(j).replace(/"/g,'&quot;')}})`)),'jobs');
+  }
+  if(SF.step===4){
+    const q=Math.round(+d.q);
     return `<div class="conf">${bagSVG(b.it.t,sw0(b.it.colour))}${arrow}${printSVG()}</div><div class="conf2">${big((b.it.size||'').replace('x','×'))} ${swBig(b.it.colour)}</div>
-      <div class="bigcount">${fmt(q)}</div><div class="cbtns"><button class="okbig" onclick="const b=balances().get(SF.d.k);staffSave('Printing',[{it:b.it,q:-${q}},{it:{...b.it,stage:'Printed'},q:${q}}]);done('${fmt(q)} 🖨')">✓</button></div>`;
+      ${d.job?`<div class="conf2"><span class="jobt" style="background:#6a3fb5">${esc(d.job)}</span></div>`:''}
+      <div class="bigcount">${fmt(q)}</div><div class="cbtns"><button class="okbig" onclick="const b=balances().get(SF.d.k);staffSave('Printing',[{it:b.it,q:-${q}},{it:{...b.it,stage:'Printed',job:SF.d.job||undefined},q:${q}}],{job:SF.d.job||undefined});done('${fmt(q)} 🖨')">✓</button></div>`;
   }
 }
 
