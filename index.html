@@ -82,6 +82,7 @@ body.staff nav{display:none}body.staff main{max-width:640px}
 .rs{font-size:12px;color:var(--m);margin-top:2px}.rv{text-align:right;white-space:nowrap}.rv b{font-size:18px}.rv small{display:block;color:var(--m);font-size:12px}
 details.full summary{color:var(--b);font-weight:600;font-size:13px;padding:6px 0;cursor:pointer}
 .cchip{display:inline-flex;align-items:center;gap:2px;background:var(--bg);border-radius:14px;padding:4px 10px 4px 6px;font-size:13px}.cchip b{margin-left:4px}
+.mixbar{display:flex;gap:8px;margin-top:8px}.mixbar input{flex:1}.mrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--bg)}.mrow small{flex:1}.mrow input[type=number]{width:90px;margin:0}.mixsum{font-size:16px;margin-top:8px}.mixq{background:#00b894;color:#fff;border-radius:10px;padding:2px 8px;font-weight:800;font-size:18px;display:inline-block}
 .jobt{display:inline-block;color:#fff;font-weight:800;font-size:18px;border-radius:12px;padding:12px 14px;line-height:1.2}.stiles.jobs{grid-template-columns:1fr 1fr}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{min-width:560px}.tw td,.tw th{white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid var(--b);background:var(--bl)}
 .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.fl select{padding:8px;font-size:14px}
@@ -415,6 +416,21 @@ function printedShelf(list){
     return `<div class="wblock"><div class="wh"><span class="ww" style="font-size:18px">🖨 ${esc(j)}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div>${rows}</div>`;}).join('');
 }
 function addJob(j){const st=S.settings;st.jobs=st.jobs||[];const i=st.jobs.indexOf(j);if(i>=0)st.jobs.splice(i,1);st.jobs.unshift(j);st.jobs=st.jobs.slice(0,30);save();}
+/* plain bags grouped by everything except colour, so one print job can take many colours */
+function printGroups(){const G=new Map();posList(it=>it.g==='FG'&&it.stage!=='Printed').forEach(b=>{const k=key({...b.it,colour:undefined});if(!G.has(k))G.set(k,{k,it:b.it,q:0,list:[]});const g=G.get(k);g.q+=b.q;g.list.push(b);});
+  const ci=c=>{const a=[...S.settings.colours,...(S.settings.wasteColours||[])].indexOf(c);return a<0?99:a;};
+  return [...G.values()].map(g=>(g.list.sort((a,b)=>ci(a.it.colour)-ci(b.it.colour)),g)).sort((a,b)=>String(b.it.size).localeCompare(String(a.it.size),undefined,{numeric:true})||b.q-a.q);}
+function printLines(pick,job){const L=[];pick.forEach(([b,q])=>{L.push({it:b.it,q:-q});L.push({it:{...b.it,stage:'Printed',job:job||undefined},q});});return L;}
+function prRows(){const box=$('#prrows'),g=printGroups().find(x=>x.k===val('prg'));if(!box)return;if(!g){box.innerHTML='';return;}
+  box.innerHTML=`<div class="mixbar"><input id="prtot" type="number" inputmode="numeric" placeholder="Total pcs"><button type="button" class="btn" onclick="prSplit()">÷ Split equally in ticked colours</button></div>
+  <div class="muted" style="font-size:13px;margin:4px 0">Tick the colours the job needs, type the total and tap Split, or type each colour's pcs.</div>
+  ${g.list.map((b,i)=>`<label class="mrow"><input type="checkbox" id="pc${i}" onchange="prSum()"> ${sw(b.it.colour)}<b>${esc(b.it.colour||'—')}</b><small class="muted">${fmt(b.q)} in stock</small><input id="pm${i}" type="number" inputmode="numeric" placeholder="0" oninput="$('#pc${i}').checked=+this.value>0;prSum()"></label>`).join('')}
+  <div class="mixsum" id="prsum">Total: 0 pcs</div>`;}
+function prSplit(){const g=printGroups().find(x=>x.k===val('prg'));if(!g)return;const T=Math.round(num('prtot'));const on=g.list.map((b,i)=>i).filter(i=>$('#pc'+i).checked);
+  if(!(T>0)||!on.length)return toast('Tick colours and enter total pcs');const each=Math.floor(T/on.length);let rem=T-each*on.length;
+  g.list.forEach((b,i)=>{$('#pm'+i).value=on.includes(i)?each+(rem-->0?1:0):'';});prSum();}
+function prSum(){const g=printGroups().find(x=>x.k===val('prg'));if(!g)return;let t=0,n=0,over='';g.list.forEach((b,i)=>{const q=Math.round(num('pm'+i));if(q>0){t+=q;n++;if(q>b.q)over=b.it.colour;}});
+  const e=$('#prsum');if(e)e.innerHTML=`Total: <b>${fmt(t)}</b> pcs in ${n} colour${n===1?'':'s'}${over?` <span class="low">⚠ not enough ${esc(over)}</span>`:''}`;}
 function vDash(){
   const st=S.settings, all=[...balances().values()].filter(b=>Math.abs(b.q)>0.0001||b.r);
   const rollSize=w=>[...new Set(st.rules.filter(r=>r.w===w).map(r=>r.size))].join(' / ');
@@ -615,10 +631,10 @@ const FORMS = {
     }},
   print:{title:'🖨 Send for Printing', sub:'Plain bags → printed bags', cls:'p',
     html(){
-      const pl=posList(it=>it.g==='FG'&&it.stage!=='Printed'), col=posList(it=>it.g==='RAW'&&it.t==='Printing Colours'), chem=posList(it=>it.g==='RAW'&&it.t==='Printing Chemicals');
-      return `${dateField()}<label>Plain bags used for printing</label>
-      <select id="prfrom">${pl.length?opt(pl.map(b=>({v:key(b.it),l:`${label(b.it)} — ${fmt(b.q)} pcs`})),''):'<option value="">No plain bags in stock</option>'}</select>
-      <label>Quantity (pcs)</label><input id="prq" type="number" inputmode="numeric">
+      const col=posList(it=>it.g==='RAW'&&it.t==='Printing Colours'), chem=posList(it=>it.g==='RAW'&&it.t==='Printing Chemicals'), G=printGroups();
+      return `${dateField()}<label>Plain bags used for printing (type &amp; size)</label>
+      <select id="prg" onchange="prRows()">${G.length?opt(G.map(g=>({v:g.k,l:`${label({...g.it,colour:undefined})} — ${fmt(g.q)} pcs, ${g.list.length} colour${g.list.length>1?'s':''}`})),'','— choose —'):'<option value="">No plain bags in stock</option>'}</select>
+      <div id="prrows"></div>
       <h3>Consumables used (optional)</h3>
       <div class="row"><div><label>Printing colour</label><select id="prc">${opt(col.map(b=>({v:key(b.it),l:`${b.it.colour||'—'} — ${fmt(b.q,2)} kg`})),'','— none —')}</select></div>
       <div><label>Colour used (kg)</label><input id="prck" type="number" inputmode="decimal"></div>
@@ -629,13 +645,15 @@ const FORMS = {
       <label>Design / note (optional)</label><input id="prnote" placeholder="e.g. design no.">`;
     },
     save(){
-      const B=balances(), fb=B.get(val('prfrom')), q=Math.round(num('prq'));
-      if(!fb) return err('Choose plain bags.'); if(q<=0) return err('Enter quantity.'); if(q>fb.q) return err(`Only ${fmt(fb.q)} pcs in stock.`);
+      const B=balances(), g=printGroups().find(x=>x.k===val('prg'));
+      if(!g) return err('Choose plain bags.');
+      const pick=[]; for(let i=0;i<g.list.length;i++){const b=g.list[i],q=Math.round(num('pm'+i)); if(q<0) return err('Quantity can’t be negative.'); if(q>b.q) return err(`${b.it.colour}: only ${fmt(b.q)} pcs in stock.`); if(q>0) pick.push([b,q]);}
+      if(!pick.length) return err('Enter quantity for at least one colour.');
       const job=val('prjob').toUpperCase(); if(!job) return err('Enter the job / customer name.');
-      const lines=[{it:fb.it,q:-q},{it:{...fb.it,stage:'Printed',job},q}]; addJob(job);
+      const lines=printLines(pick,job), q=pick.reduce((a,x)=>a+x[1],0); addJob(job);
       for(const [s,k] of [['prc','prck'],['prch','prchk']]){const b=B.get(val(s)),n=num(k); if(b&&n>0){ if(n>b.q+0.001) return err('Not enough '+b.it.t+' in stock.'); lines.push({it:b.it,q:-n}); }}
       addTxn('Printing',lines,{date:val('date')||today(),note:val('prnote'),job});
-      toast(`${fmt(q)} pcs moved to Printed`); go('home');
+      toast(`${fmt(q)} pcs (${pick.length} colour${pick.length>1?'s':''}) moved to Printed`); go('home');
     }},
   disp:{title:'🚚 Dispatch / Sale', sub:'Bags or material going out', cls:'o',
     html(){
@@ -1016,28 +1034,40 @@ function saveRollIn(){
   done('+'+fmt(n)+' 🧻');
 }
 
-/* --- plain bags sent for printing --- */
+/* --- plain bags sent for printing (one or many colours) --- */
 function fPrint(){
-  const d=SF.d, pl=posList(it=>it.g==='FG'&&it.stage!=='Printed'), jobs=S.settings.jobs||[];
+  const d=SF.d, G=printGroups(), jobs=S.settings.jobs||[];
   if(SF.step===1){
-    if(!pl.length) return `<div class="empty">${bagSVG('D-Cut')} ✕</div>`;
-    return tiles(pl.map(b=>tile(`${gradeBar(b.it.grade)}<div class="rc">${bagSVG(b.it.t,sw0(b.it.colour))}<div>${big((b.it.size||'?').replace('x','×'))}<div class="sub">${swBig(b.it.colour)}</div><div class="sub qty">${fmt(b.q)}</div></div></div>`,`sNext({k:'${esc(key(b.it))}'})`)),'cards');
+    if(!G.length) return `<div class="empty">${bagSVG('D-Cut')} ✕</div>`;
+    return tiles(G.map(g=>tile(`${gradeBar(g.it.grade)}<div class="rc">${bagSVG(g.it.t,sw0(g.list[0].it.colour))}<div>${big((g.it.size||'?').replace('x','×'))}<div class="sub">${g.list.map(b=>sw(b.it.colour)).join('')}</div><div class="sub qty">${fmt(g.q)}</div></div></div>`,`sNext({g:'${esc(g.k)}',m:{}})`)),'cards');
   }
-  const b=balances().get(d.k); if(!b){SF=null;return vStaff();}
-  if(SF.step===2) return `<div class="conf">${bagSVG(b.it.t,sw0(b.it.colour))}${arrow}${printSVG()}</div>`+pad('q','',`<small class="muted">/ ${fmt(b.q)}</small>`);
-  if(SF.step===3){ // which job (owner adds job names; staff tap one)
-    const q=Math.round(+d.q);
-    if(q>b.q){SF.step=2;SF.d.q='';toast('⚠ '+fmt(b.q));return vStaff();}
+  const g=G.find(x=>x.k===d.g); if(!g){SF=null;return vStaff();}
+  d.m=d.m||{}; const picked=g.list.filter(b=>+d.m[key(b.it)]>0), tot=picked.reduce((a,b)=>a+ +d.m[key(b.it)],0);
+  if(SF.step===2){
+    if(SF.sub){const b=g.list.find(x=>key(x.it)===SF.sub); if(!b){SF.sub=null;return vStaff();}
+      return `<div class="conf">${bagSVG(b.it.t,sw0(b.it.colour))} ${swBig(b.it.colour)}</div>`+pad('cur','',`<small class="muted">/ ${fmt(b.q)}</small>`,'pSet()')+(d.m[SF.sub]?`<button class="btn" style="width:100%;margin-top:10px;font-size:22px" onclick="SF.d.cur='';pSet()">✕ ${swBig(b.it.colour)}</button>`:'');}
+    return `<div class="conf">${printSVG()}</div>`+tiles(g.list.map(b=>{const q=+d.m[key(b.it)]||0;
+      return tile(`<div class="rc">${bagSVG(b.it.t,sw0(b.it.colour))}<div>${swBig(b.it.colour)}<div class="sub qty">${fmt(b.q)}</div>${q?`<div class="mixq">✓ ${fmt(q)}</div>`:''}</div></div>`,`pOpen('${esc(key(b.it))}')`,q?'style="outline:4px solid #00b894"':'');}),'cards')
+      +`<div class="bigcount">${fmt(tot)}</div><button class="okbig" ${tot>0?'':'disabled'} onclick="sNext()">✓</button>`;
+  }
+  if(SF.step===3){
     if(!jobs.length){d.job='';d.noJob=1;SF.step=4;return vStaff();}
     return `<div class="conf">${printSVG()}</div>`+tiles(jobs.slice(0,12).map((j,i)=>tile(`<span class="jobt" style="background:${SERIES[i%SERIES.length]}">${esc(j)}</span>`,`sNext({job:${JSON.stringify(j).replace(/"/g,'&quot;')}})`)),'jobs');
   }
   if(SF.step===4){
-    const q=Math.round(+d.q);
-    return `<div class="conf">${bagSVG(b.it.t,sw0(b.it.colour))}${arrow}${printSVG()}</div><div class="conf2">${big((b.it.size||'').replace('x','×'))} ${swBig(b.it.colour)}</div>
+    return `<div class="conf">${bagSVG(g.it.t,sw0(picked[0]?.it.colour))}${arrow}${printSVG()}</div><div class="conf2">${big((g.it.size||'').replace('x','×'))}</div>
+      <div class="shelf" style="justify-content:center">${picked.map(b=>`<span class="cchip" style="font-size:18px">${sw(b.it.colour)}<b>${fmt(+d.m[key(b.it)])}</b></span>`).join('')}</div>
       ${d.job?`<div class="conf2"><span class="jobt" style="background:#6a3fb5">${esc(d.job)}</span></div>`:''}
-      <div class="bigcount">${fmt(q)}</div><div class="cbtns"><button class="okbig" onclick="const b=balances().get(SF.d.k);staffSave('Printing',[{it:b.it,q:-${q}},{it:{...b.it,stage:'Printed',job:SF.d.job||undefined},q:${q}}],{job:SF.d.job||undefined});done('${fmt(q)} 🖨')">✓</button></div>`;
+      <div class="bigcount">${fmt(tot)}</div><div class="cbtns"><button class="okbig" onclick="pSave()">✓</button></div>`;
   }
 }
+let lastMixQ='';
+function pOpen(k){SF.sub=k;SF.d.cur=SF.d.m[k]||lastMixQ;render();}
+function pSet(){const g=printGroups().find(x=>x.k===SF.d.g),b=g&&g.list.find(x=>key(x.it)===SF.sub),q=Math.round(+SF.d.cur||0);
+  if(b&&q>b.q){toast('⚠ '+fmt(b.q));return;} if(q>0){SF.d.m[SF.sub]=q;lastMixQ=String(q);}else delete SF.d.m[SF.sub]; SF.sub=null;render();}
+function pSave(){const d=SF.d,g=printGroups().find(x=>x.k===d.g);if(!g){SF=null;return render();}
+  const pick=g.list.filter(b=>+d.m[key(b.it)]>0).map(b=>[b,Math.min(b.q,+d.m[key(b.it)])]),tot=pick.reduce((a,x)=>a+x[1],0);
+  if(!pick.length)return; if(d.job)addJob(d.job); staffSave('Printing',printLines(pick,d.job),{job:d.job||undefined}); done(fmt(tot)+' 🖨');}
 
 /* ================= ROLL DUPLICATE CHECK ================= */
 function rollFinger(it,w){return [it.sup||'',it.gsm||'',normKey(it.colour),it.width||'',(+w).toFixed(2)].join('|');}
