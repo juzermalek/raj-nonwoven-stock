@@ -361,7 +361,8 @@ function vHome(){
     <button class="act" onclick="go('entry','pur')">⬇ Purchase In<small>AARCH · AROMA · KALSON</small></button>
     <button class="act" style="background:#00897b" onclick="scanStart(null)">📄 Packing list<small>Photo → all rolls added</small></button>
     <button class="act p" onclick="go('entry','print')">🖨 Send for Printing<small>Plain → Printed</small></button>
-    <button class="act o" onclick="go('entry','sale')">🧾 Sale slip<small>Many sizes &amp; colours</small></button>
+    <button class="act o" onclick="go('entry','sale')">🧾 Sale slip<small>Plain bags · many sizes &amp; colours</small></button>
+    <button class="act" style="background:#c2255c" onclick="PDJ='';go('entry','pdel')">🖨🚚 Sell printed bags<small>Deliver a printed job</small></button>
     <button class="act o" onclick="go('entry','disp')">🚚 Dispatch / Sale<small>Single item out</small></button>
   </div>
   ${jobsCard(1)}
@@ -420,7 +421,7 @@ function printedShelf(list){
       return `<div class="rrow"><div class="rl"><b>${esc((it.size||'?').replace('x','×'))}</b> ${sw(it.colour)}<b>${esc(it.colour||'—')}</b><span class="gs">${esc(it.t.replace(' Bags',''))}</span><div class="rs">${sub||'—'}</div></div><div class="rv"><b>${fmt(b.q)}</b><small>pcs</small></div></div>`;}).join('');
     const pi=PJ.push(j===NOJ?'\u0000':j)-1, pend=j===NOJ;
     const head=JE===pi?`<div class="row" style="margin:6px 0"><input id="je_in" list="joblist2" value="${pend?'':esc(j)}" placeholder="Job / party name" autocomplete="off"><button class="btn" onclick="jobRename(${pi})">Save</button><button class="btn sec" onclick="JE=-1;render()">✕</button></div><datalist id="joblist2">${(S.settings.jobs||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`
-      :`<div class="wh"><span class="ww" style="font-size:18px${pend?';color:var(--r)':''}">${pend?'⚠ Job name pending':'🖨 '+esc(j)}</span><span class="wz"><button class="btn sec sm" onclick="JE=${pi};render()">✏${pend?' Add name':''}</button></span><span class="wt">${fmt(n)} pcs</span></div>`;
+      :`<div class="wh"><span class="ww" style="font-size:18px${pend?';color:var(--r)':''}">${pend?'⚠ Job name pending':'🖨 '+esc(j)}</span><span class="wz"><button class="btn sec sm" onclick="JE=${pi};render()">✏${pend?' Add name':''}</button>${pend?'':` <button class="btn sm" style="background:#e8590c" onclick="PDJ=PJ[${pi}];go('entry','pdel')">🚚 Sell</button>`}</span><span class="wt">${fmt(n)} pcs</span></div>`;
     return `<div class="wblock">${head}${rows}</div>`;}).join('');
 }
 function jobsCard(home){const st=S.settings;return `<div class="card cc" style="--a:#9b51e0"><h2>🖨 ${home?"Today's print jobs":'Print jobs'}</h2><div class="muted">Add the day's party / job names here in the morning — staff tap one when sending bags for printing. Remove a job with ✕ when it's finished.</div>
@@ -451,6 +452,10 @@ async function slipPhoto(){
     slipPrev(); st(`✓ ${res.lines.length} lines read — <b>check them against the slip</b> before saving.`);
   }catch(e){st('<span class="low">Could not read: '+esc(String(e.message||e).slice(0,180))+'</span>');}
 }
+let PDJ='';
+function pdJobs(){return [...new Set(posList(it=>it.g==='FG'&&it.stage==='Printed'&&it.job).map(b=>b.it.job))].sort();}
+function pdList(j){return posList(it=>it.g==='FG'&&it.stage==='Printed'&&it.job===j).sort((a,b)=>String(b.it.size).localeCompare(String(a.it.size),undefined,{numeric:true})||b.q-a.q);}
+function pdSum(){const e=$('#pdsum');if(!e)return;const l=pdList(val('pdjob')||PDJ);let t=0;l.forEach((b,i)=>t+=Math.max(0,Math.round(num('pd'+i))));e.innerHTML=`Selling: <b>${fmt(t)}</b> pcs of ${fmt(l.reduce((a,b)=>a+b.q,0))}`;}
 /* ---- sale slip: parse notebook shorthand "14x19 white 3600 LY 1100" ---- */
 function slipParse(txt){const items=[],bad=[];let bundles=0;
   String(txt||'').split(/\n/).forEach(line=>{let size='',words=[],got=0;
@@ -773,6 +778,23 @@ const FORMS = {
       addTxn('Dispatch',lines,{date,party,note:val('snote'),bundles:P.bundles,slip:val('slip')});
       toast(`Sale saved: ${fmt(P.total)} pcs, ${P.bundles} bundles`); go('home');
     }},
+  pdel:{title:'🖨🚚 Sell printed bags', sub:'Deliver a printed job to the customer', cls:'o',
+    html(){const J=pdJobs();if(!J.length)return '<div class="muted">No printed bags in stock.</div>';if(!J.includes(PDJ))PDJ=J[0];
+      return `${dateField()}<label>Printed job</label><select id="pdjob" onchange="PDJ=this.value;render()">${opt(J,PDJ)}</select>
+      <div class="muted" style="font-size:13px;margin:6px 0">All printed bags of this job are filled in. Change a number if only part is going today.</div>
+      <div id="pdrows">${pdList(PDJ).map((b,i)=>`<label class="mrow">${sw(b.it.colour)}<b>${esc((b.it.size||'?').replace('x','×'))} ${esc(b.it.colour||'—')}</b><small class="muted">${esc(b.it.t.replace(' Bags',''))} · ${fmt(b.q)} in stock</small><input id="pd${i}" type="number" inputmode="numeric" value="${b.q}" oninput="pdSum()"></label>`).join('')}</div>
+      <div class="mixsum" id="pdsum"></div>
+      <div class="row"><div><label>Party (if different from job)</label><input id="pdparty" placeholder="${esc(PDJ)}"></div><div><label>Bundles (optional)</label><input id="pdbun" type="number" inputmode="numeric"></div></div>
+      <label>Note (vehicle, bill no.)</label><input id="pdnote">`;},
+    after(){pdSum();},
+    save(){const list=pdList(val('pdjob')||PDJ),job=val('pdjob')||PDJ,lines=[];
+      for(let i=0;i<list.length;i++){const b=list[i],q=Math.round(num('pd'+i));if(q<0)return err('Quantity can’t be negative.');if(q>b.q)return err(`${b.it.size} ${b.it.colour}: only ${fmt(b.q)} printed in stock.`);if(q>0)lines.push({it:b.it,q:-q});}
+      if(!lines.length)return err('Enter quantity to sell.');const tot=lines.reduce((a,l)=>a-l.q,0);
+      addTxn('Dispatch',lines,{date:val('date')||today(),party:val('pdparty').toUpperCase()||job,job,note:val('pdnote'),bundles:Math.round(num('pdbun'))||undefined});
+      const left=pdList(job).reduce((a,b)=>a+b.q,0),st=S.settings;
+      if(!left&&(st.jobs||[]).includes(job)){st.jobs=st.jobs.filter(j=>j!==job);save();sync();toast(`Sold ${fmt(tot)} pcs — job ${job} finished, removed from today's jobs`);}
+      else toast(`Sold ${fmt(tot)} printed pcs`+(left?` · ${fmt(left)} still left for ${job}`:''));
+      go('home');}},
   adj:{title:'± Opening / Adjustment', sub:'Set opening stock or correct count', cls:'s',
     html(){
       const ch=[...RAW_TYPES.map(r=>'RAW|'+r.t),...FG_TYPES.flatMap(f=>f.cats?['FG|'+f.t+'|'+CAT1,'FG|'+f.t+'|'+CAT2]:['FG|'+f.t])];
