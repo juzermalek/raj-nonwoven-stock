@@ -355,6 +355,7 @@ function vHome(){
   <div class="actions">
     <button class="act g" onclick="go('entry','prod')">⚙ Machine Production<small>Roll → bags (auto qty)</small></button>
     <button class="act" onclick="go('entry','pur')">⬇ Purchase In<small>AARCH · AROMA · KALSON</small></button>
+    <button class="act" style="background:#00897b" onclick="scanStart(null)">📄 Packing list<small>Photo → all rolls added</small></button>
     <button class="act p" onclick="go('entry','print')">🖨 Send for Printing<small>Plain → Printed</small></button>
     <button class="act o" onclick="go('entry','disp')">🚚 Dispatch / Sale<small>Stock out</small></button>
   </div>
@@ -565,7 +566,7 @@ const FORMS = {
   pur:{title:'⬇ Purchase In', sub:'Raw material & bought bags', cls:'',
     html(){
       const ch=[...RAW_TYPES.map(r=>'RAW|'+r.t),'FG|W-Cut Bags|'+CAT1];
-      return `${S.settings.scanOn?'<button class="btn" style="width:100%;margin-bottom:6px" onclick="scanStart(null)">📷 Scan roll sticker / packing list</button>':''}${dateField()}<label>Supplier</label><select id="sup" onchange="const q=$('#puquality');if(q&&S.settings.supQ[this.value])q.value=S.settings.supQ[this.value]">${opt([...S.settings.suppliers,'Other'],'','— choose —')}</select>
+      return `<button class="btn" style="width:100%;margin-bottom:6px;background:#00897b" onclick="scanStart(null)">📄 Scan packing list (KALSON / AROMA)</button>${dateField()}<label>Supplier</label><select id="sup" onchange="const q=$('#puquality');if(q&&S.settings.supQ[this.value])q.value=S.settings.supQ[this.value]">${opt([...S.settings.suppliers,'Other'],'','— choose —')}</select>
       <input id="supo" placeholder="Other supplier name (if Other)" style="margin-top:6px">
       ${itemBuilder('pu',ch)}
       <div class="row"><div><label>Quantity (<span id="unitLbl">kg</span>)</label><input id="qty" type="number" inputmode="decimal"></div>
@@ -741,7 +742,7 @@ function vSet(){
     <label>Web app URL</label><input id="s_url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(SY.url||'')}">
     <label>Secret key</label><input id="s_key" value="${esc(SY.k||'')}">
     <div class="btnbar"><button class="btn" onclick="saveSync()">Connect & sync now</button></div>
-    <label style="display:flex;gap:8px;align-items:center;font-weight:400;color:var(--t);margin-top:10px"><input type="checkbox" style="width:auto" ${st.scanOn?'checked':''} onchange="S.settings.scanOn=this.checked;save();sync();toast(this.checked?'📷 scan ON':'📷 scan OFF')"> Show 📷 sticker scan (needs Gemini key in Apps Script)</label>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400;color:var(--t);margin-top:10px"><input type="checkbox" style="width:auto" ${st.scanOn?'checked':''} onchange="S.settings.scanOn=this.checked;save();sync();toast(this.checked?'📷 scan ON':'📷 scan OFF')"> Also show 📷 scan tile in Staff mode (rolls arriving)</label>
     <details style="margin-top:10px"><summary>Apps Script code (copy into the Google Sheet)</summary><textarea readonly style="min-height:200px">${esc(GS_CODE)}</textarea></details></div>
   <div class="card"><h2>Backup</h2><div class="muted">Data is stored in this browser only. Copy the backup regularly.</div>
     <div class="btnbar"><button class="btn sec" onclick="$('#bk').value=JSON.stringify(S);$('#bk').select();toast('Backup text ready — copy it')">Show backup</button>
@@ -1083,7 +1084,8 @@ function vScan(){
     <div class="stiles" style="grid-template-columns:1fr 1fr">
       ${tile(`<div class="flowic" style="height:90px">${camSVG()}</div>`,'scanPick(1)','style="background:#e3f2fd"')}
       ${tile(`<div class="flowic" style="height:90px">${galSVG()}</div>`,'scanPick(0)','style="background:#f1f8e9"')}</div>
-    ${SCAN.busy?`<div class="busy"><div class="spin"></div></div>`:''}
+    ${MODE==='owner'?'<div class="muted" style="margin:8px 0">📄 Photograph or pick the KALSON / AROMA packing list. Every roll on it is read; rolls already in stock are skipped.</div>':''}
+    ${SCAN.busy?`<div class="busy"><div class="spin"></div></div>${MODE==='owner'?'<div class="muted" style="text-align:center">Reading… this can take up to 1–2 minutes</div>':''}`:''}
     ${SCAN.err?`<div class="err" style="display:block">${esc(SCAN.err)}</div>`:''}
     <div class="scards">${cards}</div>
     ${live.length?`<div class="bigcount">${good.length} 🧻 · ${fmt(good.reduce((s,r)=>s+r.net,0),2)} kg</div>
