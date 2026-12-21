@@ -74,6 +74,13 @@ body.staff nav{display:none}body.staff main{max-width:640px}
 .shead{display:flex;align-items:center;gap:10px;margin-bottom:8px}.sstat{flex:1;font-size:24px;font-weight:800}.scard.ok .sstat{color:#1a7f37}.scard.dup .sstat{color:#b35c00}.scard.bad .sstat{color:#c62828}
 .sedit{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center}.sedit label{margin:0}.sedit input,.sedit select{padding:6px;font-size:14px}
 .busy{display:flex;justify-content:center;padding:24px}.spin{width:56px;height:56px;border-radius:50%;border:6px solid #cfe3ff;border-top-color:#257de0;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.wblock{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px}
+.wh{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}.ww{font-size:24px;font-weight:800;color:var(--b)}.wz{font-size:14px;color:var(--m);flex:1}.wt{font-weight:700;white-space:nowrap}
+.shelf{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 8px}.rdot{width:22px;height:22px;border-radius:50%;border:1.5px solid #8a96a3;box-shadow:inset 0 0 0 5px rgba(255,255,255,.35)}
+.rrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line)}.rl{flex:1;min-width:0}.rl b{margin-right:6px}
+.gs{display:inline-block;background:var(--bl);color:var(--b);border-radius:8px;padding:0 6px;font-size:12px;font-weight:700}
+.rs{font-size:12px;color:var(--m);margin-top:2px}.rv{text-align:right;white-space:nowrap}.rv b{font-size:18px}.rv small{display:block;color:var(--m);font-size:12px}
+details.full summary{color:var(--b);font-weight:600;font-size:13px;padding:6px 0;cursor:pointer}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{min-width:560px}.tw td,.tw th{white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid var(--b);background:var(--bl)}
 .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.fl select{padding:8px;font-size:14px}
 .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
@@ -366,6 +373,23 @@ const supC=x=>{const i=S.settings.suppliers.indexOf(x);return i>=0?SERIES[i%SERI
 const gradeC=x=>GRADEC[x]||'#9aa3ad';
 const sw=c=>{const k=String(c||'').toLowerCase();const bg=k==='mix'?'conic-gradient(#d32f2f,#fbc02d,#2e7d32,#1565c0,#d32f2f)':(SWATCH[k]||'#cfd6de');return `<span class="sw" style="background:${bg}"></span>`;};
 const dot=c=>`<span class="dot" style="background:${c}"></span>`;
+/* mobile-friendly roll stock: one block per width, a coloured circle per roll */
+function rollShelf(rolls,rollSize){
+  if(!rolls.length) return '<div class="muted">No fabric rolls in stock. Add a Purchase.</div>';
+  const W=new Map(); rolls.forEach(b=>{const w=b.it.width||0;if(!W.has(w))W.set(w,[]);W.get(w).push(b);});
+  return [...W.entries()].sort((a,b)=>b[0]-a[0]).map(([w,list])=>{
+    list.sort((a,b)=>b.r-a.r||b.q-a.q);
+    const n=list.reduce((s,b)=>s+b.r,0), kg=list.reduce((s,b)=>s+b.q,0), size=rollSize(w);
+    const dots=list.flatMap(b=>{const full=Math.floor(b.r+1e-6),part=b.r-full,out=[];
+      for(let i=0;i<full;i++)out.push(`<span class="rdot" style="background:${sw0(b.it.colour)}" title="${esc(b.it.colour)} ${b.it.gsm} gsm ${esc(b.it.sup||'')}"></span>`);
+      if(part>0.01)out.push(`<span class="rdot" style="background:conic-gradient(${sw0(b.it.colour)} ${Math.round(part*360)}deg,#eef1f4 0)" title="part roll"></span>`);
+      return out;}).join('');
+    const rows=list.map(b=>`<div class="rrow"><div class="rl">${sw(b.it.colour)}<b>${esc(b.it.colour||'—')}</b><span class="gs">${b.it.gsm||'?'} gsm</span>
+        <div class="rs">${b.it.sup?dot(supC(b.it.sup))+esc(b.it.sup):'—'}${b.it.quality?' · '+esc(b.it.quality):''}</div></div>
+        <div class="rv"><b>${fmt(b.r,b.r%1?1:0)}</b> 🧻<small>${fmt(b.q,1)} kg</small></div></div>`).join('');
+    return `<div class="wblock"><div class="wh"><span class="ww">${w?w+'"':'?'}</span><span class="wz">${size?'→ '+size.replace('x','×'):'<span class="low">size not set</span>'}</span><span class="wt">${fmt(n,n%1?1:0)} 🧻 · ${fmt(kg,1)} kg</span></div>
+      <div class="shelf">${dots}</div>${rows}</div>`;}).join('');
+}
 function vDash(){
   const st=S.settings, all=[...balances().values()].filter(b=>Math.abs(b.q)>0.0001||b.r);
   const rollSize=w=>(st.rules.find(r=>r.w===w)||{}).size||'';
@@ -427,12 +451,14 @@ function vDash(){
     <div class="card cc" style="--a:#00b894"><h2>Fabric rolls by company</h2>${chartComp}</div>
     <div class="card cc" style="--a:#9b51e0"><h2>Bags by type</h2>${chartType||'<div class="muted">No bags.</div>'}</div>
   </div>
-  <div class="card cc" style="--a:#00b894"><h2>🧻 Raw material — Fabric rolls</h2><div class="tw"><table class="ct">
+  <div class="card cc" style="--a:#00b894"><h2>🧻 Fabric rolls in stock <span class="muted">· ${fmt(tot(rolls,'r'),1)} rolls · ${fmt(tot(rolls,'q'),1)} kg</span></h2>
+    ${rollShelf(rolls,rollSize)}
+    <details class="full"><summary>Show full table</summary><div class="tw"><table class="ct">
     <tr><th>Company</th><th>Quality</th><th>Width</th><th>Makes</th><th>GSM</th><th>Colour</th><th class="n">Rolls</th><th class="n">Metres</th><th class="n">Kg</th></tr>
     ${rolls.map(b=>`<tr><td>${b.it.sup?dot(supC(b.it.sup))+esc(b.it.sup):d()}</td><td>${b.it.quality?`<span class="pill">${dot(gradeC(b.it.quality))}${esc(b.it.quality)}</span>`:d()}</td><td>${b.it.width?b.it.width+'"':d()}</td><td>${d(rollSize(b.it.width))}</td><td>${d(b.it.gsm)}</td><td>${b.it.colour?sw(b.it.colour)+esc(b.it.colour):d()}</td>
       <td class="n">${fmt(b.r)}</td><td class="n">${fmt(b.m)}</td><td class="n ${b.q<0?'low':''}">${fmt(b.q,1)}</td></tr>`).join('')||'<tr><td colspan="9" class="muted">No fabric rolls in stock. Add a Purchase.</td></tr>'}
     ${rolls.length?`<tr class="tot"><td colspan="6">Total</td><td class="n">${fmt(tot(rolls,'r'))}</td><td class="n">${fmt(tot(rolls,'m'))}</td><td class="n">${fmt(tot(rolls,'q'),1)}</td></tr>`:''}
-  </table></div></div>
+  </table></div></details></div>
   <div class="card cc" style="--a:#257de0"><h2>🛍 Finished goods — Bags</h2><div class="tw"><table class="ct">
     <tr><th>Bag type</th><th>Size</th><th>Colour</th><th>GSM</th><th>Company</th><th>Category</th><th>Variant</th><th>Stage</th><th class="n">Pcs</th></tr>
     ${bags.map(b=>`<tr><td>${esc(b.it.t)}${b.it.cat?` <span class="tag c">${esc(b.it.cat.split(' –')[0])}</span>`:''}</td><td><b>${d(b.it.size)}</b></td><td>${b.it.colour?sw(b.it.colour)+esc(b.it.colour):d()}</td><td>${d(b.it.gsm)}</td><td>${b.it.sup?dot(supC(b.it.sup))+esc(b.it.sup):d()}</td>
