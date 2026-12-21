@@ -279,16 +279,16 @@ function ibFields(p){
     const rt = rawType(t);
     if(rt.note) h+=`<div class="muted" style="margin-top:6px">${esc(rt.note)}</div>`;
     h+='<div class="row">';
-    if(rt.gsm) h+=`<div><label>GSM</label><select id="${p}gsm">${opt(st.gsms,'')}</select></div>`;
-    if(rt.colour) h+=`<div><label>Colour</label><select id="${p}colour">${opt(st.colours,'')}</select></div>`;
-    if(rt.size) h+=`<div><label>Size</label><select id="${p}size">${opt(st.sizes.map(s=>s.n),'')}</select></div>`;
-    if(rt.width) h+=`<div><label>Roll width (inch)</label><select id="${p}width">${opt(st.rules.filter((r,i,a)=>a.findIndex(x=>x.w===r.w)===i).map(r=>({v:r.w,l:r.w+'" → '+r.size})),'')}</select></div>`;
+    if(rt.gsm) h+=`<div><label>GSM</label><select id="${p}gsm">${opt(st.gsms,'','— choose —')}</select></div>`;
+    if(rt.colour) h+=`<div><label>Colour</label><select id="${p}colour">${opt(st.colours,'','— choose —')}</select></div>`;
+    if(rt.size) h+=`<div><label>Size</label><select id="${p}size">${opt(st.sizes.map(s=>s.n),'','— choose —')}</select></div>`;
+    if(rt.width) h+=`<div><label>Roll width (inch)</label><select id="${p}width">${opt(st.rules.filter((r,i,a)=>a.findIndex(x=>x.w===r.w)===i).map(r=>({v:r.w,l:r.w+'" → '+r.size})),'','— choose —')}</select></div>`;
     if(rt.roll&&!$('#sup')) h+=`<div><label>Company</label><select id="${p}sup">${opt(st.suppliers,'','— not known —')}</select></div>`;
     if(rt.quality) h+=`<div><label>Quality</label><select id="${p}quality">${opt(st.qualities,st.supQ[val('sup')]||'')}</select></div>`;
     h+='</div>';
   } else if(g==='FG'){
-    h+=`<div class="row"><div><label>Size</label><select id="${p}size">${opt(st.sizes.map(s=>s.n),'')}</select></div>
-      <div><label>Colour</label><select id="${p}colour">${opt(colourList(''),'')}</select></div>
+    h+=`<div class="row"><div><label>Size</label><select id="${p}size">${opt(st.sizes.map(s=>s.n),'','— choose —')}</select></div>
+      <div><label>Colour</label><select id="${p}colour">${opt(colourList(''),'','— choose —')}</select></div>
       <div><label>GSM</label><select id="${p}gsm">${opt(st.gsms,'','— not known —')}</select></div>
       <div><label>Variant</label><select id="${p}variant">${opt(st.variants,'','— none —')}</select></div>
       <div><label>Company (roll from)</label><select id="${p}sup">${opt(st.suppliers,'','— not known —')}</select></div>
@@ -522,7 +522,7 @@ const FORMS = {
   pur:{title:'⬇ Purchase In', sub:'Raw material & bought bags', cls:'',
     html(){
       const ch=[...RAW_TYPES.map(r=>'RAW|'+r.t),'FG|W-Cut Bags|'+CAT1];
-      return `<button class="btn" style="width:100%;margin-bottom:6px" onclick="scanStart(null)">📷 Scan roll sticker / packing list</button>${dateField()}<label>Supplier</label><select id="sup" onchange="const q=$('#puquality');if(q&&S.settings.supQ[this.value])q.value=S.settings.supQ[this.value]">${opt([...S.settings.suppliers,'Other'],'')}</select>
+      return `<button class="btn" style="width:100%;margin-bottom:6px" onclick="scanStart(null)">📷 Scan roll sticker / packing list</button>${dateField()}<label>Supplier</label><select id="sup" onchange="const q=$('#puquality');if(q&&S.settings.supQ[this.value])q.value=S.settings.supQ[this.value]">${opt([...S.settings.suppliers,'Other'],'','— choose —')}</select>
       <input id="supo" placeholder="Other supplier name (if Other)" style="margin-top:6px">
       ${itemBuilder('pu',ch)}
       <div class="row"><div><label>Quantity (<span id="unitLbl">kg</span>)</label><input id="qty" type="number" inputmode="decimal"></div>
@@ -539,6 +539,9 @@ const FORMS = {
       const rt=it.g==='RAW'&&rawType(it.t);
       if(rt&&rt.gsm&&!it.gsm) return err('Choose GSM.');
       if(rt&&rt.width&&!it.width) return err('Choose roll width.');
+      if(rt&&rt.colour&&!it.colour) return err('Choose colour.');
+      if(it.g==='FG'&&!it.colour) return err('Choose colour.');
+      if(!val('sup')||(val('sup')==='Other'&&!val('supo'))) return err('Choose supplier.');
       if(it.g==='FG'&&!it.size) return err('Choose size.');
       const sup=val('sup')==='Other'?val('supo'):val('sup');
       const rolls=rt&&rt.roll?num('rolls'):0;
