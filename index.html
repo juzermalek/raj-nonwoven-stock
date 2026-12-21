@@ -271,7 +271,7 @@ function ibFields(p){
     if(rt.gsm) h+=`<div><label>GSM</label><select id="${p}gsm">${opt(st.gsms,'')}</select></div>`;
     if(rt.colour) h+=`<div><label>Colour</label><select id="${p}colour">${opt(st.colours,'')}</select></div>`;
     if(rt.size) h+=`<div><label>Size</label><select id="${p}size">${opt(st.sizes.map(s=>s.n),'')}</select></div>`;
-    if(rt.width) h+=`<div><label>Roll width (inch)</label><select id="${p}width">${opt(st.rules.map(r=>({v:r.w,l:r.w+'" → '+r.size})),'')}</select></div>`;
+    if(rt.width) h+=`<div><label>Roll width (inch)</label><select id="${p}width">${opt(st.rules.filter((r,i,a)=>a.findIndex(x=>x.w===r.w)===i).map(r=>({v:r.w,l:r.w+'" → '+r.size})),'')}</select></div>`;
     if(rt.roll&&!$('#sup')) h+=`<div><label>Company</label><select id="${p}sup">${opt(st.suppliers,'','— not known —')}</select></div>`;
     if(rt.quality) h+=`<div><label>Quality</label><select id="${p}quality">${opt(st.qualities,st.supQ[val('sup')]||'')}</select></div>`;
     h+='</div>';
@@ -498,8 +498,8 @@ const FORMS = {
       const hb=B.get(val('phan')), hkg=num('phkg');
       if(hb&&hkg>0){ if(hkg>hb.q+0.001) return err('Not enough handle roll in stock.'); lines.push({it:hb.it,q:-hkg}); }
       if($('#plearn').checked){
-        if(m>0&&fb.it.width){ const r=S.settings.rules.find(x=>x.w===fb.it.width&&x.size===size); const per=Math.round(pcs*S.settings.rollLen/m);
-          if(r) r.bags=per; else S.settings.rules.push({w:fb.it.width,size,bags:per}); }
+        if(m>0&&fb.it.width){ const g=fb.it.gsm||undefined, r=S.settings.rules.find(x=>x.w===fb.it.width&&x.size===size&&(x.gsm||undefined)===g); const per=Math.round(pcs*S.settings.rollLen/m);
+          if(r) r.bags=per; else S.settings.rules.push({w:fb.it.width,size,bags:per,...(g?{gsm:g}:{})}); }
         else S.settings.ppk[`${t}|${size}|${fb.it.gsm}`]=+(pcs/kg).toFixed(2);
       }
       addTxn('Production',lines,{date:val('date')||today(),note:val('pnote')});
@@ -600,7 +600,7 @@ function pCalc(mode){
   if(!kgEl.dataset.manual && fb.r>0) kgEl.value = +(rolls*fb.q/fb.r).toFixed(2);
   const [t]=val('ptype').split('|'), size=val('psize'), m=+mEl.value||0, kg=+kgEl.value||0;
   if(!t||!size){box.innerHTML='Choose bag type and size.';return;}
-  const rule=fb.it.width&&st.rules.find(x=>x.w===fb.it.width&&x.size===size);
+  const rule=fb.it.width&&findRule(fb.it.width,size,fb.it.gsm);
   let pcs=0, html='';
   if(rule){
     pcs=Math.round(rule.bags*m/st.rollLen);
@@ -640,10 +640,10 @@ function vSet(){
     <label>Full roll length (metres)</label><input id="s_rolllen" type="number" value="${st.rollLen}">
     <label>Wastage % (used in auto pcs/kg)</label><input id="s_wastage" type="number" value="${st.wastage}">
     <div class="btnbar"><button class="btn" onclick="saveLists()">Save lists</button></div></div>
-  <div class="card"><h2>Roll width → bags per roll</h2><div class="muted">Bags from one full ${st.rollLen} m roll. Production uses this first.</div>
-    <table><tr><th>Roll width</th><th>Bag size</th><th class="n">Bags / roll</th><th></th></tr>
-    ${st.rules.map((r,i)=>`<tr><td>${r.w}"</td><td>${esc(r.size)}</td><td class="n"><input type="number" value="${r.bags}" style="width:90px;padding:6px" onchange="S.settings.rules[${i}].bags=+this.value;save();toast('Saved')"></td><td><button class="btn sec sm" onclick="S.settings.rules.splice(${i},1);save();render()">✕</button></td></tr>`).join('')}</table>
-    <div class="row3" style="margin-top:8px"><input id="rw" type="number" placeholder='Width "'><select id="rs">${opt(st.sizes.map(s=>s.n),'')}</select><input id="rb" type="number" placeholder="Bags/roll"></div>
+  <div class="card"><h2>Roll width → bags per roll</h2><div class="muted">Bags from one full ${st.rollLen} m roll. A rule with a GSM is used for that GSM; “all” is used for the rest.</div>
+    <table><tr><th>Roll width</th><th>Bag size</th><th>GSM</th><th class="n">Bags / roll</th><th></th></tr>
+    ${st.rules.map((r,i)=>`<tr><td>${r.w}"</td><td>${esc(r.size)}</td><td>${r.gsm||'<span class="muted">all</span>'}</td><td class="n"><input type="number" value="${r.bags}" style="width:90px;padding:6px" onchange="S.settings.rules[${i}].bags=+this.value;save();toast('Saved')"></td><td><button class="btn sec sm" onclick="S.settings.rules.splice(${i},1);save();render()">✕</button></td></tr>`).join('')}</table>
+    <div class="row3" style="margin-top:8px"><input id="rw" type="number" placeholder='Width "'><select id="rs">${opt(st.sizes.map(s=>s.n),'')}</select><select id="rg">${opt(st.gsms,'','All GSM')}</select></div><input id="rb" type="number" placeholder="Bags per roll" style="margin-top:8px">
     <div class="btnbar"><button class="btn sm" onclick="addRule()">+ Add roll rule</button></div></div>
   <div class="card"><h2>Bag sizes (inches)</h2><div class="muted">Width × Height, gusset 0 for flat bags (D-cut). Used for auto pcs/kg.</div>
     <table><tr><th>Name</th><th class="n">W</th><th class="n">H</th><th class="n">Gusset</th><th></th></tr>
@@ -676,7 +676,9 @@ function vSet(){
 const splitList=(s,n)=>s.split(',').map(x=>x.trim()).filter(Boolean).map(x=>n?+x:x);
 function saveLists(){const st=S.settings;st.suppliers=splitList(val('s_suppliers'));st.gsms=splitList(val('s_gsms'),1).filter(x=>x>0);st.colours=splitList(val('s_colours'));st.wasteColours=splitList(val('s_wcol'));st.variants=splitList(val('s_variants'));st.wastage=num('s_wastage');st.grades=splitList(val('s_grades'));st.rollLen=num('s_rolllen')||1200;st.supQ={};splitList(val('s_supq')).forEach(x=>{const [k,v]=x.split('=').map(y=>y.trim());if(k&&v)st.supQ[k]=v;});st.qualities=[...new Set(Object.values(st.supQ))];save();toast('Lists saved');render();}
 function addSize(){const w=num('nw'),h=num('nh'),g=num('ng');if(!w||!h)return toast('Enter W and H');const n=g?`${w}x${h}x${g}`:`${w}x${h}`;if(S.settings.sizes.some(s=>s.n===n))return toast('Size exists');S.settings.sizes.push({n,w,h,g});save();render();}
-function addRule(){const w=num('rw'),b=num('rb'),size=val('rs');if(!w||!b||!size)return toast('Enter width, size and bags');S.settings.rules.push({w,size,bags:b});save();render();}
+function addRule(){const w=num('rw'),b=num('rb'),size=val('rs'),g=num('rg');if(!w||!b||!size)return toast('Enter width, size and bags');if(S.settings.rules.some(r=>r.w===w&&r.size===size&&(r.gsm||0)===g))return toast('Rule exists – edit it in the table');S.settings.rules.push({w,size,bags:b,...(g?{gsm:g}:{})});S.settings.rules.sort((a,b)=>a.w-b.w||(a.gsm||0)-(b.gsm||0));save();render();}
+/* bags-per-roll rule: exact GSM first, else the 'all GSM' rule */
+function findRule(w,size,gsm){const R=S.settings.rules.filter(r=>r.w===w&&r.size===size);return R.find(r=>gsm&&r.gsm===gsm)||R.find(r=>!r.gsm);}
 function saveStaff(){S.settings.staff=splitList(val('s_staff')).map((x,i)=>{const [n,e]=x.split('=').map(y=>y.trim());return {n,e:e||'🙂',c:SERIES[i%SERIES.length]};});S.settings.pin=val('s_pin')||'1234';save();toast('Staff saved');render();}
 function saveSync(){SY={url:val('s_url'),k:val('s_key')};localStorage.setItem(SYNC_KEY,JSON.stringify(SY));syncMsg='';sync();toast('Connecting…');}
 function saveMin(){RAW_TYPES.forEach((r,i)=>{const v=num('min'+i);if(v>0)S.settings.min[r.t]=v;else delete S.settings.min[r.t];});save();toast('Alerts saved');}
@@ -815,8 +817,8 @@ function fMachine(){
   }
   if(SF.step===3){
     const rules=st.rules.filter(r=>r.w===fb.it.width);
-    if(rules.length===1){d.size=rules[0].size;d.autoSize=1;SF.step++;return vStaff();}
-    const sizes=rules.length?rules.map(r=>r.size):st.sizes.map(s=>s.n);
+    if(new Set(rules.map(r=>r.size)).size===1){d.size=rules[0].size;d.autoSize=1;SF.step++;return vStaff();}
+    const sizes=rules.length?[...new Set(rules.map(r=>r.size))]:st.sizes.map(s=>s.n);
     return tiles(sizes.map(z=>tile(big(z.replace('x','×')),`sNext({size:'${z}',sizePicked:1})`)),'nums');
   }
   if(SF.step===4){
@@ -825,7 +827,7 @@ function fMachine(){
   }
   if(SF.step===5){
     const f=d.f, mPer=fb.r&&fb.m?fb.m/fb.r:st.rollLen, m=f*mPer, kg=fb.r?f*fb.q/fb.r:0;
-    const rule=st.rules.find(r=>r.w===fb.it.width&&r.size===d.size);
+    const rule=findRule(fb.it.width,d.size,fb.it.gsm);
     let pcs=rule?Math.round(rule.bags*m/st.rollLen):Math.round(kg*ppkInfo(d.t,d.size,fb.it.gsm).v||0);
     if(d.pcs) pcs=+d.pcs;
     d._calc={m,kg,pcs};
