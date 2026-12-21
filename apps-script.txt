@@ -1,0 +1,62 @@
+// RAJ NON WOVEN Stock Manager – Google Sheet sync
+// 1. Change KEY below to your own secret word (type the same in the app).
+// 2. Select "setup" at the top and press Run once (allow permissions).
+// 3. Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone.
+const KEY = 'CHANGE-ME';
+
+// Works inside a Google Sheet, or on its own (then it makes the sheet itself).
+function ss_() {
+  let ss = null;
+  try { ss = SpreadsheetApp.getActive(); } catch (e) {}
+  if (ss) return ss;
+  const p = PropertiesService.getScriptProperties();
+  const id = p.getProperty('SHEET_ID');
+  if (id) return SpreadsheetApp.openById(id);
+  ss = SpreadsheetApp.create('RAJ NONWOVEN STOCK data');
+  p.setProperty('SHEET_ID', ss.getId());
+  return ss;
+}
+// Run this once (select "setup" and press Run). It asks for permission and shows the sheet link.
+function setup() {
+  sh_();
+  Logger.log('Stock sheet: ' + ss_().getUrl());
+}
+function sh_() {
+  const ss = ss_();
+  let s = ss.getSheetByName('data');
+  if (!s) {
+    s = ss.insertSheet('data');
+    s.getRange('A:A').setNumberFormat('@');
+    s.appendRow(['id', 'saved at', 'type', 'by', 'summary', 'json']);
+    s.setFrozenRows(1);
+  }
+  return s;
+}
+function out_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+function all_(s) {
+  const n = s.getLastRow();
+  if (n < 2) return [];
+  return s.getRange(2, 1, n - 1, 6).getValues().map(r => ({ id: String(r[0]), type: r[2], data: JSON.parse(r[5]) }));
+}
+function doGet(e) {
+  if ((e.parameter || {}).k !== KEY) return out_({ error: 'Wrong key' });
+  return out_({ rows: all_(sh_()) });
+}
+function doPost(e) {
+  const d = JSON.parse(e.postData.contents);
+  if (d.k !== KEY) return out_({ error: 'Wrong key' });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const s = sh_(), n = s.getLastRow();
+    const have = new Set(n > 1 ? s.getRange(2, 1, n - 1, 1).getValues().map(r => String(r[0])) : []);
+    const add = (d.rows || []).filter(r => !have.has(String(r.id)))
+      .map(r => [String(r.id), new Date(), r.type, r.by || '', r.text || '', JSON.stringify(r.data)]);
+    if (add.length) s.getRange(s.getLastRow() + 1, 1, add.length, 6).setValues(add);
+    return out_({ rows: all_(s) });
+  } finally {
+    lock.releaseLock();
+  }
+}
