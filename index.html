@@ -820,7 +820,7 @@ function fMachine(){
   const st=S.settings, d=SF.d, B=balances();
   if(SF.step===1){
     const fab=posList(it=>it.g==='RAW'&&it.t==='Nonwoven Fabric Rolls');
-    if(!fab.length) return `<div class="empty">${rollSVG()} ✕</div>`;
+    if(!fab.length) return `<div class="empty">${rollSVG()} ✕</div><div class="stiles" style="grid-template-columns:1fr;margin-top:20px">${tile(`<div class="flowic" style="height:120px">${truckSVG()}${arrow}${rollSVG('#a5d6a7')}</div>`,"SF={flow:'rollin',step:1,d:{by:SF.d.by}};render()",'style="background:#e3f2fd"')}</div>`;
     return tiles(fab.map(b=>tile(`<div class="rc">${rollSVG(sw0(b.it.colour))}<div>${big((b.it.width||'?')+'"')}<div class="sub">${swBig(b.it.colour)}${b.it.gsm||''}</div><div class="sub">${supTile(b.it.sup)} ${b.r?fmt(b.r)+' 🧻':''}</div></div></div>`,`sNext({fab:'${esc(key(b.it))}'})`)));
   }
   const fb=B.get(d.fab); if(!fb){SF=null;return vStaff();}
