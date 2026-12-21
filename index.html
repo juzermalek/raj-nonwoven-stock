@@ -81,6 +81,7 @@ body.staff nav{display:none}body.staff main{max-width:640px}
 .gs{display:inline-block;background:var(--bl);color:var(--b);border-radius:8px;padding:0 6px;font-size:12px;font-weight:700}
 .rs{font-size:12px;color:var(--m);margin-top:2px}.rv{text-align:right;white-space:nowrap}.rv b{font-size:18px}.rv small{display:block;color:var(--m);font-size:12px}
 details.full summary{color:var(--b);font-weight:600;font-size:13px;padding:6px 0;cursor:pointer}
+.cchip{display:inline-flex;align-items:center;gap:2px;background:var(--bg);border-radius:14px;padding:4px 10px 4px 6px;font-size:13px}.cchip b{margin-left:4px}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{min-width:560px}.tw td,.tw th{white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid var(--b);background:var(--bl)}
 .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.fl select{padding:8px;font-size:14px}
 .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
@@ -380,15 +381,28 @@ function rollShelf(rolls,rollSize){
   return [...W.entries()].sort((a,b)=>b[0]-a[0]).map(([w,list])=>{
     list.sort((a,b)=>b.r-a.r||b.q-a.q);
     const n=list.reduce((s,b)=>s+b.r,0), kg=list.reduce((s,b)=>s+b.q,0), size=rollSize(w);
-    const dots=list.flatMap(b=>{const full=Math.floor(b.r+1e-6),part=b.r-full,out=[];
-      for(let i=0;i<full;i++)out.push(`<span class="rdot" style="background:${sw0(b.it.colour)}" title="${esc(b.it.colour)} ${b.it.gsm} gsm ${esc(b.it.sup||'')}"></span>`);
-      if(part>0.01)out.push(`<span class="rdot" style="background:conic-gradient(${sw0(b.it.colour)} ${Math.round(part*360)}deg,#eef1f4 0)" title="part roll"></span>`);
-      return out;}).join('');
+    const byC=new Map(); list.forEach(b=>{const c=b.it.colour||'—';byC.set(c,(byC.get(c)||0)+b.r);});
+    const dots=[...byC.entries()].sort((a,b)=>b[1]-a[1]).map(([c,r])=>`<span class="cchip">${sw(c)}${esc(c)} <b>×${fmt(r,r%1?1:0)}</b></span>`).join('');
     const rows=list.map(b=>`<div class="rrow"><div class="rl">${sw(b.it.colour)}<b>${esc(b.it.colour||'—')}</b><span class="gs">${b.it.gsm||'?'} gsm</span>
         <div class="rs">${b.it.sup?dot(supC(b.it.sup))+esc(b.it.sup):'—'}${b.it.quality?' · '+esc(b.it.quality):''}</div></div>
         <div class="rv"><b>${fmt(b.r,b.r%1?1:0)}</b> 🧻<small>${fmt(b.q,1)} kg</small></div></div>`).join('');
     return `<div class="wblock"><div class="wh"><span class="ww">${w?w+'"':'?'}</span><span class="wz">${size?'→ '+size.replace('x','×'):'<span class="low">size not set</span>'}</span><span class="wt">${fmt(n,n%1?1:0)} 🧻 · ${fmt(kg,1)} kg</span></div>
       <div class="shelf">${dots}</div>${rows}</div>`;}).join('');
+}
+/* mobile-friendly bag stock: one block per size */
+function bagShelf(bags){
+  if(!bags.length) return '<div class="muted">No bags in stock.</div>';
+  const Z=new Map(); bags.forEach(b=>{const z=b.it.size||'—';if(!Z.has(z))Z.set(z,[]);Z.get(z).push(b);});
+  return [...Z.entries()].sort((a,b)=>b[0].localeCompare(a[0],undefined,{numeric:true})).map(([z,list])=>{
+    list.sort((a,b)=>b.q-a.q);
+    const n=list.reduce((s,b)=>s+b.q,0), byC=new Map(); list.forEach(b=>{const c=b.it.colour||'—';byC.set(c,(byC.get(c)||0)+b.q);});
+    const chips=[...byC.entries()].sort((a,b)=>b[1]-a[1]).map(([c,q])=>`<span class="cchip">${sw(c)}${esc(c)} <b>${fmt(q)}</b></span>`).join('');
+    const rows=list.map(b=>{const it=b.it;
+      const sub=[it.grade?dot(gradeC(it.grade))+esc(it.grade):'', it.gsm?it.gsm+' gsm':'', it.sup?esc(it.sup):'', it.variant?esc(it.variant):'', it.cat?esc(it.cat.split(' –')[0]):''].filter(Boolean).join(' · ');
+      return `<div class="rrow"><div class="rl">${sw(it.colour)}<b>${esc(it.colour||'—')}</b><span class="gs">${esc(it.t.replace(' Bags',''))}</span>${it.stage==='Printed'?' <span class="tag p">Printed</span>':''}
+        <div class="rs">${sub||'—'}</div></div><div class="rv"><b>${fmt(b.q)}</b><small>pcs</small></div></div>`;}).join('');
+    return `<div class="wblock"><div class="wh"><span class="ww">${esc(z.replace('x','×'))}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div>
+      <div class="shelf">${chips}</div>${rows}</div>`;}).join('');
 }
 function vDash(){
   const st=S.settings, all=[...balances().values()].filter(b=>Math.abs(b.q)>0.0001||b.r);
@@ -459,12 +473,14 @@ function vDash(){
       <td class="n">${fmt(b.r)}</td><td class="n">${fmt(b.m)}</td><td class="n ${b.q<0?'low':''}">${fmt(b.q,1)}</td></tr>`).join('')||'<tr><td colspan="9" class="muted">No fabric rolls in stock. Add a Purchase.</td></tr>'}
     ${rolls.length?`<tr class="tot"><td colspan="6">Total</td><td class="n">${fmt(tot(rolls,'r'))}</td><td class="n">${fmt(tot(rolls,'m'))}</td><td class="n">${fmt(tot(rolls,'q'),1)}</td></tr>`:''}
   </table></div></details></div>
-  <div class="card cc" style="--a:#257de0"><h2>🛍 Finished goods — Bags</h2><div class="tw"><table class="ct">
+  <div class="card cc" style="--a:#257de0"><h2>🛍 Bags in stock <span class="muted">· ${fmt(bagTot)} pcs</span></h2>
+    ${bagShelf(bags)}
+    <details class="full"><summary>Show full table</summary><div class="tw"><table class="ct">
     <tr><th>Bag type</th><th>Size</th><th>Colour</th><th>GSM</th><th>Company</th><th>Category</th><th>Variant</th><th>Stage</th><th class="n">Pcs</th></tr>
     ${bags.map(b=>`<tr><td>${esc(b.it.t)}${b.it.cat?` <span class="tag c">${esc(b.it.cat.split(' –')[0])}</span>`:''}</td><td><b>${d(b.it.size)}</b></td><td>${b.it.colour?sw(b.it.colour)+esc(b.it.colour):d()}</td><td>${d(b.it.gsm)}</td><td>${b.it.sup?dot(supC(b.it.sup))+esc(b.it.sup):d()}</td>
       <td>${b.it.grade?`<span class="pill">${dot(gradeC(b.it.grade))}${esc(b.it.grade)}</span>`:d()}</td><td>${d(b.it.variant)}</td><td>${b.it.stage==='Printed'?'<span class="tag p">Printed</span>':d(b.it.stage)}</td><td class="n ${b.q<0?'low':''}"><b>${fmt(b.q)}</b></td></tr>`).join('')||'<tr><td colspan="9" class="muted">No bags match.</td></tr>'}
     ${bags.length?`<tr class="tot"><td colspan="8">Total</td><td class="n">${fmt(bagTot)}</td></tr>`:''}
-  </table></div></div>
+  </table></div></details></div>
   ${bags.length?`<div class="card cc" style="--a:#f47230"><h2>Bags — Size × Colour (pcs)</h2><div class="tw"><table class="ct">
     <tr><th>Size</th>${cols.map(c=>`<th class="n">${esc(c)}</th>`).join('')}<th class="n">Total</th></tr>
     ${sizes.map(sz=>`<tr><td><b>${esc(sz)}</b></td>${cols.map(c=>`<td class="n">${pv(sz,c)?fmt(pv(sz,c)):'–'}</td>`).join('')}<td class="n"><b>${fmt(pv(sz))}</b></td></tr>`).join('')}
