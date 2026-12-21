@@ -82,6 +82,7 @@ body.staff nav{display:none}body.staff main{max-width:640px}
 .rs{font-size:12px;color:var(--m);margin-top:2px}.rv{text-align:right;white-space:nowrap}.rv b{font-size:18px}.rv small{display:block;color:var(--m);font-size:12px}
 details.full summary{color:var(--b);font-weight:600;font-size:13px;padding:6px 0;cursor:pointer}
 .cchip{display:inline-flex;align-items:center;gap:2px;background:var(--bg);border-radius:14px;padding:4px 10px 4px 6px;font-size:13px}.cchip b{margin-left:4px}
+.rp-h{font-size:13px;font-weight:700;color:var(--m,#667);margin:8px 0 4px}.rsel{display:flex;align-items:center;gap:8px;border:2px solid #00b894;border-radius:12px;padding:10px;background:#f0fbf8}.rpgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rpc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid #c9d2dc;background:#fff;border-radius:12px;padding:10px}.rpc b{font-size:18px}.rpc span{font-size:13px}.rpc small{font-size:11px;color:#667;word-break:break-all}
 .mixbar{display:flex;gap:8px;margin-top:8px}.mixbar input{flex:1}.mrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--bg)}.mrow small{flex:1}.mrow input[type=number]{width:90px;margin:0}.mixsum{font-size:16px;margin-top:8px}.mixq{background:#00b894;color:#fff;border-radius:10px;padding:2px 8px;font-weight:800;font-size:18px;display:inline-block}
 .jobt{display:inline-block;color:#fff;font-weight:800;font-size:18px;border-radius:12px;padding:12px 14px;line-height:1.2}.stiles.jobs{grid-template-columns:1fr 1fr}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{min-width:560px}.tw td,.tw th{white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid var(--b);background:var(--bl)}
@@ -416,6 +417,18 @@ function printedShelf(list){
     return `<div class="wblock"><div class="wh"><span class="ww" style="font-size:18px">🖨 ${esc(j)}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div>${rows}</div>`;}).join('');
 }
 function addJob(j){const st=S.settings;st.jobs=st.jobs||[];const i=st.jobs.indexOf(j);if(i>=0)st.jobs.splice(i,1);st.jobs.unshift(j);st.jobs=st.jobs.slice(0,30);save();}
+/* roll picker for owner production: tap width → colour → roll (no long dropdown) */
+let RP={};
+function rpRender(){const box=$('#rpick');if(!box)return;const fab=posList(it=>it.g==='RAW'&&it.t==='Nonwoven Fabric Rolls');if(!fab.length)return;
+  const B=balances(), sel=RP.k&&B.get(RP.k);
+  if(sel){const it=sel.it;box.innerHTML=`<div class="rsel">${sw(it.colour)}<div style="flex:1"><b>${it.width?it.width+'" · ':''}${it.gsm||'?'} gsm · ${esc(it.colour||'?')}</b><div class="rs">${[it.sup,it.quality,it.rid?'🧻'+it.rid:''].filter(Boolean).map(esc).join(' · ')}</div></div><b style="font-size:18px">${fmt(sel.q,1)} kg</b><button type="button" class="btn" onclick="RP.k='';$('#pfab').value='';rpRender();pCalc(1)">Change</button></div>`;return;}
+  const cnt=(l,f)=>{const m=new Map();l.forEach(b=>{const v=f(b);m.set(v,(m.get(v)||0)+(b.r||1));});return m;};
+  const W=cnt(fab,b=>b.it.width||0), byW=fab.filter(b=>!RP.w||(b.it.width||0)===RP.w), C=cnt(byW,b=>b.it.colour||'—');
+  const list=byW.filter(b=>!RP.c||(b.it.colour||'—')===RP.c).sort((a,b)=>(a.it.gsm||0)-(b.it.gsm||0)||String(a.it.sup).localeCompare(String(b.it.sup))||b.q-a.q);
+  const show=RP.w||RP.c||fab.length<=6;
+  box.innerHTML=`<div class="rp-h">1 · Roll width</div><div class="chips">${[...W.entries()].sort((a,b)=>a[0]-b[0]).map(([w,n])=>`<button type="button" class="chip ${RP.w===w?'on':''}" onclick="RP.w=RP.w===${w}?0:${w};RP.c='';rpRender()">${w?w+'"':'?'} <small>×${fmt(n)}</small></button>`).join('')}</div>
+  <div class="rp-h">2 · Colour</div><div class="chips">${[...C.entries()].sort((a,b)=>b[1]-a[1]).map(([c,n])=>`<button type="button" class="chip ${RP.c===c?'on':''}" onclick='RP.c=RP.c===${JSON.stringify(c).replace(/'/g,"&#39;")}?"":${JSON.stringify(c).replace(/'/g,"&#39;")};rpRender()'>${sw(c)}${esc(c)} <small>×${fmt(n)}</small></button>`).join('')}</div>
+  ${show?`<div class="rp-h">3 · Tap the roll (${list.length})</div><div class="rpgrid">${list.map(b=>{const it=b.it;return `<button type="button" class="rpc" onclick="RP.k=this.dataset.k;$('#pfab').value=this.dataset.k;rpRender();pCalc(1)" data-k="${esc(key(it))}">${sw(it.colour)}<b>${fmt(b.q,1)} kg</b><span>${it.width?it.width+'" · ':''}${it.gsm||'?'} gsm${RP.c?'':' · '+esc(it.colour||'?')}</span><small>${[it.sup,it.rid?'🧻'+it.rid:''].filter(Boolean).map(esc).join(' · ')}${b.r&&b.r!==1?' · '+fmt(b.r,b.r%1?1:0)+' rolls':''}</small></button>`;}).join('')}</div>`:'<div class="muted">Tap a width or colour to see the rolls.</div>'}`;}
 /* plain bags grouped by everything except colour, so one print job can take many colours */
 function printGroups(){const G=new Map();posList(it=>it.g==='FG'&&it.stage!=='Printed').forEach(b=>{const k=key({...b.it,colour:undefined});if(!G.has(k))G.set(k,{k,it:b.it,q:0,list:[]});const g=G.get(k);g.q+=b.q;g.list.push(b);});
   const ci=c=>{const a=[...S.settings.colours,...(S.settings.wasteColours||[])].indexOf(c);return a<0?99:a;};
@@ -549,7 +562,7 @@ const FORMS = {
       const types=[...FG_TYPES.filter(f=>!f.cats).map(f=>({v:f.t+'|',l:f.t})),{v:'W-Cut Bags|'+CAT2,l:'W-Cut Bags — '+CAT2}];
       return `${dateField()}
       <label>Fabric roll used (from stock)</label>
-      <select id="pfab" onchange="pCalc(1)">${fab.length?opt(fab.map(b=>({v:key(b.it),l:`${b.it.rid?'🧻'+b.it.rid+' · ':''}${b.it.width?b.it.width+'" · ':''}${b.it.gsm||'?'} gsm · ${b.it.colour||'?'} · ${b.it.quality||'?'} — ${b.r?fmt(b.r)+' rolls / ':''}${fmt(b.q,1)} kg`})),''):'<option value="">No fabric in stock — add a Purchase first</option>'}</select>
+      <input type="hidden" id="pfab"><div id="rpick">${fab.length?'':'<div class="muted">No fabric in stock — add a Purchase first</div>'}</div>
       <div class="row3"><div><label>Rolls used</label><input id="prolls" type="number" inputmode="decimal" value="1" oninput="pCalc(2)"></div>
       <div><label>Metres used</label><input id="pm" type="number" inputmode="decimal" oninput="this.dataset.manual=1;pCalc()"></div>
       <div><label>Kg used</label><input id="pkg" type="number" inputmode="decimal" oninput="this.dataset.manual=1;pCalc()"></div></div>
@@ -568,7 +581,7 @@ const FORMS = {
       <div><label>Handle used (kg)</label><input id="phkg" type="number" inputmode="decimal"></div></div>
       <label>Machine / operator / note</label><input id="pnote">`;
     },
-    after(){pCalc(1);},
+    after(){RP={};rpRender();pCalc(1);},
     save(){
       const B=balances(), fb=B.get(val('pfab')), kg=num('pkg'), m=num('pm'), rolls=num('prolls'), pcs=Math.round(num('ppcs')), [t,cat]=val('ptype').split('|'), size=val('psize');
       if(!fb) return err('Choose the fabric roll used.');
