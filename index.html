@@ -83,6 +83,7 @@ body.staff nav{display:none}body.staff main{max-width:640px}
 details.full summary{color:var(--b);font-weight:600;font-size:13px;padding:6px 0;cursor:pointer}
 .cchip{display:inline-flex;align-items:center;gap:2px;background:var(--bg);border-radius:14px;padding:4px 10px 4px 6px;font-size:13px}.cchip b{margin-left:4px}
 .rp-h{font-size:13px;font-weight:700;color:var(--m,#667);margin:8px 0 4px}.rsel{display:flex;align-items:center;gap:8px;border:2px solid #00b894;border-radius:12px;padding:10px;background:#f0fbf8}.rpgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rpc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid #c9d2dc;background:#fff;border-radius:12px;padding:10px}.rpc b{font-size:18px}.rpc span{font-size:13px}.rpc small{font-size:11px;color:#667;word-break:break-all}
+.sale{border-bottom:1px solid var(--line);padding:8px 0}.sale summary{list-style:none;cursor:pointer}.sale summary::-webkit-details-marker{display:none}.srow2{display:flex;justify-content:space-between;align-items:center;gap:8px}.slipraw{background:var(--bg);padding:8px;border-radius:8px;font-size:12px;white-space:pre-wrap}
 .mixbar{display:flex;gap:8px;margin-top:8px}.mixbar input{flex:1}.mrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--bg)}.mrow small{flex:1}.mrow input[type=number]{width:90px;margin:0}.mixsum{font-size:16px;margin-top:8px}.mixq{background:#00b894;color:#fff;border-radius:10px;padding:2px 8px;font-weight:800;font-size:18px;display:inline-block}
 .jobt{display:inline-block;color:#fff;font-weight:800;font-size:18px;border-radius:12px;padding:12px 14px;line-height:1.2}.stiles.jobs{grid-template-columns:1fr 1fr}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{min-width:560px}.tw td,.tw th{white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid var(--b);background:var(--bl)}
@@ -320,7 +321,7 @@ function ibGet(p){
 }
 
 /* ---------- VIEWS ---------- */
-const TABS = [['home','Home'],['dash','Dashboard'],['stock','Stock'],['entry','New Entry'],['log','History'],['set','Settings']];
+const TABS = [['home','Home'],['dash','Dashboard'],['stock','Stock'],['sales','Sales'],['entry','New Entry'],['log','History'],['set','Settings']];
 let view='dash', stockTab='FG', stockQ='', hideZero=true, form=null;
 function go(v,f){view=v;form=f||null;render();window.scrollTo(0,0);}
 function render(){
@@ -335,7 +336,7 @@ function render(){
   setSync(syncLabel());
   $('#nav').innerHTML = TABS.map(([k,l])=>`<button class="${view===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
   if(SCAN){ $('#main').innerHTML=vScan(); return; }
-  $('#main').innerHTML = ({home:vHome,dash:vDash,stock:vStock,entry:vEntry,log:vLog,set:vSet})[view]();
+  $('#main').innerHTML = ({home:vHome,dash:vDash,stock:vStock,entry:vEntry,log:vLog,set:vSet,sales:vSales})[view]();
   if(view==='entry'&&form) FORMS[form].after?.();
 }
 
@@ -825,6 +826,36 @@ function pCalc(mode){
   const pp=$('#ppcs'); if(!pp.dataset.manual) pp.value=pcs||'';
 }
 
+/* ---------- SALES (everything dispatched / sold) ---------- */
+let SP='month', SPARTY='';
+function salesTx(){const d0=today(),day=s=>new Date(s+'T00:00:00').getTime(),now=day(d0);
+  const inP=t=>SP==='all'||(SP==='today'?t.date===d0:SP==='week'?now-day(t.date)<7*864e5:t.date.slice(0,7)===d0.slice(0,7));
+  return S.txns.filter(t=>t.kind==='Dispatch'&&inP(t)).sort((a,b)=>(b.date+b.id).localeCompare(a.date+a.id));}
+function vSales(){
+  const all=salesTx(), parties=[...new Set(all.map(t=>t.party||'—'))].sort(), tx=all.filter(t=>!SPARTY||(t.party||'—')===SPARTY);
+  const fgL=t=>t.lines.filter(l=>l.q<0&&l.it.g==='FG'), pcs=t=>fgL(t).reduce((a,l)=>a-l.q,0);
+  const tot=tx.reduce((a,t)=>a+pcs(t),0), bun=tx.reduce((a,t)=>a+(t.bundles||0),0);
+  const Z=new Map();tx.forEach(t=>fgL(t).forEach(l=>{const z=l.it.size||'—';if(!Z.has(z))Z.set(z,new Map());const m=Z.get(z),c=l.it.colour||'—';m.set(c,(m.get(c)||0)-l.q);}));
+  const sizeBlocks=[...Z.entries()].sort((a,b)=>b[0].localeCompare(a[0],undefined,{numeric:true})).map(([z,m])=>{const n=[...m.values()].reduce((a,b)=>a+b,0);
+    return `<div class="wblock"><div class="wh"><span class="ww">${esc(z.replace('x','×'))}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div><div class="shelf">${[...m.entries()].sort((a,b)=>b[1]-a[1]).map(([c,q])=>`<span class="cchip">${sw(c)}${esc(c)} <b>${fmt(q)}</b></span>`).join('')}</div></div>`;}).join('');
+  const per=[['today','Today'],['week','7 days'],['month','This month'],['all','All']];
+  const list=tx.map(t=>{const L=fgL(t),z=new Map();L.forEach(l=>{const k=l.it.size||'—';if(!z.has(k))z.set(k,[]);z.get(k).push(l);});
+    const other=t.lines.filter(l=>l.q<0&&l.it.g!=='FG');const first=L[0]?.it;
+    return `<details class="sale"><summary><div class="srow2"><div><b>${esc(t.party||'— no party —')}</b><div class="rs">${esc(t.date)}${first?' · '+esc(first.t.replace(' Bags',''))+(first.grade?' · '+esc(first.grade):''):''}${t.bundles?' · '+t.bundles+' bundles':''}</div></div><div class="rv"><b>${fmt(pcs(t))}</b><small>pcs</small></div></div></summary>
+      ${[...z.entries()].map(([k,l])=>`<div style="margin:6px 0"><b>${esc(k.replace('x','×'))}</b> <div class="shelf" style="display:inline-flex">${l.map(x=>`<span class="cchip">${sw(x.it.colour)}${esc(x.it.colour||'—')} <b>${fmt(-x.q)}</b>${x.it.stage==='Printed'?' 🖨':''}</span>`).join('')}</div></div>`).join('')}
+      ${other.map(l=>`<div class="muted">${fmt(-l.q,2)} ${unit(l.it)} ${esc(label(l.it))}</div>`).join('')}
+      ${t.note?`<div class="muted">${esc(t.note)}</div>`:''}${t.slip?`<pre class="slipraw">${esc(t.slip)}</pre>`:''}
+      <div class="muted" style="font-size:12px">To delete or fix this sale, use History.</div></details>`;}).join('');
+  return `<div class="card"><h2>🧾 Sold stock</h2>
+    <div class="chips">${per.map(([k,l])=>`<button class="chip ${SP===k?'on':''}" onclick="SP='${k}';SPARTY='';render()">${l}</button>`).join('')}</div>
+    ${parties.length>1?`<select onchange="SPARTY=this.value;render()" style="margin-bottom:10px">${opt(parties,SPARTY,'— all parties —')}</select>`:''}
+    <div class="kpis"><div class="kpi"><b>${fmt(tot)}</b><span>Bags sold (pcs)</span></div><div class="kpi"><b>${tx.length}</b><span>Sales${bun?' · '+fmt(bun)+' bundles':''}</span></div></div>
+    ${tx.length?`<button class="btn sec" style="width:100%;margin-top:8px" onclick="salesCSV()">⬇ Download as Excel (CSV)</button>`:''}</div>
+  ${tx.length?`<div class="card"><h2>By size &amp; colour</h2>${sizeBlocks||'<div class="muted">—</div>'}</div><div class="card"><h2>Sales (${tx.length})</h2><div class="muted" style="font-size:12px;margin-bottom:6px">Tap a sale to see the details.</div>${list}</div>`:'<div class="card"><div class="muted">No sales in this period. Use 🧾 Sale slip or 🚚 Dispatch on Home.</div></div>'}`;
+}
+function salesCSV(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const rows=[['Date','Party','Bag type','Category','Variant','Size','Colour','Printed job','Qty','Unit','Bundles (sale)','Note']];
+  salesTx().filter(t=>!SPARTY||(t.party||'—')===SPARTY).forEach(t=>t.lines.filter(l=>l.q<0).forEach(l=>rows.push([t.date,t.party,l.it.t,l.it.grade||l.it.quality,l.it.variant,l.it.size,l.it.colour,l.it.stage==='Printed'?(l.it.job||'printed'):'',-l.q,unit(l.it),t.bundles||'',t.note])));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='raj-sales-'+SP+'-'+today()+'.csv';document.body.appendChild(a);a.click();a.remove();}
 function vLog(){
   const tx=[...S.txns].sort((a,b)=>(b.date+b.id).localeCompare(a.date+a.id));
   return `<div class="card"><h2>History (${tx.length})</h2>${tx.map(t=>`<div class="tx"><div class="h"><span><span class="k">${esc(t.kind)}</span> · ${esc(t.date)}${t.party?' · '+esc(t.party):''}</span>
