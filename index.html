@@ -69,6 +69,11 @@ body.staff nav{display:none}body.staff main{max-width:640px}
 .faces{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.face{border:2px solid transparent;background:var(--bg);border-radius:12px;font-size:26px;padding:4px 8px}.face.on{border-color:var(--b);background:var(--bl)}
 .wchips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0}.wchips span{background:#fff;border-radius:10px;padding:4px 10px;font-weight:800;font-size:18px}
 .wlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}
+.scards{display:grid;gap:10px;margin-top:12px}.scard{background:#fff;border-radius:14px;padding:12px;border-left:8px solid #1a7f37;box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.scard.dup{border-color:#f2a600;opacity:.75}.scard.bad{border-color:#c62828}
+.shead{display:flex;align-items:center;gap:10px;margin-bottom:8px}.sstat{flex:1;font-size:24px;font-weight:800}.scard.ok .sstat{color:#1a7f37}.scard.dup .sstat{color:#b35c00}.scard.bad .sstat{color:#c62828}
+.sedit{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center}.sedit label{margin:0}.sedit input,.sedit select{padding:6px;font-size:14px}
+.busy{display:flex;justify-content:center;padding:24px}.spin{width:56px;height:56px;border-radius:50%;border:6px solid #cfe3ff;border-top-color:#257de0;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{min-width:560px}.tw td,.tw th{white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid var(--b);background:var(--bl)}
 .fl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.fl select{padding:8px;font-size:14px}
 .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
@@ -159,7 +164,7 @@ const WASTE = 'C Category (Waste)';
 function opening(){ return {id:'open1', date:'2026-12-21', kind:'Opening', note:'', lines:[]}; }
 function defState(){
   return {settings:{
-    suppliers:['AARCH','AROMA','KALSON'], gsms:[57,60,65,75,80], colours:['White','Black','Grey','Ivory','Beige','L Yellow','G Yellow','Orange','Red','Pink','M Blue','R Green'], wasteColours:['Mix'],
+    suppliers:['AARCH','AROMA','KALSON'], gsms:[56,57,60,65,75,80], colours:['White','Black','Grey','Ivory','Beige','L Yellow','G Yellow','Orange','Red','Pink','M Blue','R Green'], wasteColours:['Mix'],
     variants:['Nana Mohta Wali','Level Wali'],
     sizes:[{n:'10x14',w:10,h:14,g:0},{n:'12x16',w:12,h:16,g:0},{n:'14x19',w:14,h:19,g:0},{n:'16x21',w:16,h:21,g:0}],
     wastage:5, ppk:{}, min:{}, ...defsV2()
@@ -312,12 +317,13 @@ function render(){
   if(MODE==='staff'){
     $('#nav').style.display='none'; document.body.classList.add('staff');
     mb.textContent='🔒'; mb.onclick=()=>{pinOpen=1;pinBuf='';render();};
-    $('#main').innerHTML = pinOpen? vPin() : vStaff(); setSync(syncLabel()); return;
+    $('#main').innerHTML = pinOpen? vPin() : (SCAN? vScan() : vStaff()); setSync(syncLabel()); return;
   }
   $('#nav').style.display=''; document.body.classList.remove('staff');
   mb.textContent='👷 Staff mode'; mb.onclick=()=>setMode('staff');
   setSync(syncLabel());
   $('#nav').innerHTML = TABS.map(([k,l])=>`<button class="${view===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+  if(SCAN){ $('#main').innerHTML=vScan(); return; }
   $('#main').innerHTML = ({home:vHome,dash:vDash,stock:vStock,entry:vEntry,log:vLog,set:vSet})[view]();
   if(view==='entry'&&form) FORMS[form].after?.();
 }
@@ -355,7 +361,7 @@ function vHome(){
 let DF={colour:'',size:'',gsm:'',sup:''};
 const SERIES=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17'];      // companies (validated)
 const GRADEC={'100% Virgin':'#008a17','70% Virgin':'#f2a600','C Category (Waste)':'#ee7fac'}; // categories (validated)
-const SWATCH={white:'#ffffff',black:'#262626',grey:'#8a9096',ivory:'#e6d5b0',beige:'#8c7b6e','l yellow':'#f2e21c','g yellow':'#ffa31a',orange:'#ff5a1a',red:'#d9102e',pink:'#f77aa0','m blue':'#1aa7e8','r green':'#12a19b',green:'#2e7d32',blue:'#1565c0',yellow:'#fbc02d',purple:'#7b1fa2',gray:'#9e9e9e',brown:'#6d4c41',maroon:'#7b1e1e',navy:'#1a237e',cream:'#f3e5c0',skin:'#e8c4a0',parrot:'#4caf50',sky:'#4fc3f7'};
+const SWATCH={white:'#ffffff',black:'#262626',grey:'#8a9096',ivory:'#e6d5b0',beige:'#8c7b6e','l yellow':'#f2e21c','g yellow':'#ffa31a',orange:'#ff5a1a',red:'#d9102e',pink:'#f77aa0','m blue':'#1aa7e8','r blue':'#1f3fbf','r green':'#12a19b',green:'#2e7d32',blue:'#1565c0',yellow:'#fbc02d',purple:'#7b1fa2',gray:'#9e9e9e',brown:'#6d4c41',maroon:'#7b1e1e',navy:'#1a237e',cream:'#f3e5c0',skin:'#e8c4a0',parrot:'#4caf50',sky:'#4fc3f7'};
 const supC=x=>{const i=S.settings.suppliers.indexOf(x);return i>=0?SERIES[i%SERIES.length]:'#9aa3ad';};
 const gradeC=x=>GRADEC[x]||'#9aa3ad';
 const sw=c=>{const k=String(c||'').toLowerCase();const bg=k==='mix'?'conic-gradient(#d32f2f,#fbc02d,#2e7d32,#1565c0,#d32f2f)':(SWATCH[k]||'#cfd6de');return `<span class="sw" style="background:${bg}"></span>`;};
@@ -516,12 +522,13 @@ const FORMS = {
   pur:{title:'⬇ Purchase In', sub:'Raw material & bought bags', cls:'',
     html(){
       const ch=[...RAW_TYPES.map(r=>'RAW|'+r.t),'FG|W-Cut Bags|'+CAT1];
-      return `${dateField()}<label>Supplier</label><select id="sup" onchange="const q=$('#puquality');if(q&&S.settings.supQ[this.value])q.value=S.settings.supQ[this.value]">${opt([...S.settings.suppliers,'Other'],'')}</select>
+      return `<button class="btn" style="width:100%;margin-bottom:6px" onclick="scanStart(null)">📷 Scan roll sticker / packing list</button>${dateField()}<label>Supplier</label><select id="sup" onchange="const q=$('#puquality');if(q&&S.settings.supQ[this.value])q.value=S.settings.supQ[this.value]">${opt([...S.settings.suppliers,'Other'],'')}</select>
       <input id="supo" placeholder="Other supplier name (if Other)" style="margin-top:6px">
       ${itemBuilder('pu',ch)}
       <div class="row"><div><label>Quantity (<span id="unitLbl">kg</span>)</label><input id="qty" type="number" inputmode="decimal"></div>
       <div id="rollsWrap"><label>No. of rolls</label><input id="rolls" type="number" inputmode="numeric" oninput="buildWeights()"></div></div>
       <div id="wWrap"></div>
+      <label id="dupw" style="display:none;font-weight:400;color:var(--t)"><input type="checkbox" id="dupok" style="width:auto"> Save even though the same roll is already in stock</label>
       <div id="mWrap"><label>Metres per roll</label><input id="mpr" type="number" inputmode="decimal" value="${S.settings.rollLen}"></div>
       <div class="row"><div><label>Rate (₹, optional)</label><input id="rate" type="number" inputmode="decimal"></div>
       <div><label>Bill no. (optional)</label><input id="bill"></div></div>`;
@@ -539,6 +546,7 @@ const FORMS = {
         const ws=[...Array(rolls)].map((_,i)=>num('rw_'+i));
         if(ws.some(w=>w<=0)) return err('Enter the weight of every roll.');
         if(sup) it.sup=sup; const base=uid().slice(-4).toUpperCase(), mpr=num('mpr');
+        if(!($('#dupok')||{}).checked){const d=ws.map((w,i)=>[i,findDupRoll(it,w)]).filter(x=>x[1]); if(d.length){ $('#dupw').style.display='block'; return err(`Roll ${d.map(x=>x[0]+1).join(', ')} (${d.map(x=>fmt(ws[x[0]],2)+' kg').join(', ')}) already in stock – entered ${d[0][1].date}. Tick the box below to save anyway.`);}}
         addTxn('Purchase',ws.map((w,i)=>({it:{...it,rid:base+'-'+(i+1)},q:w,r:1,m:mpr})),{date:val('date')||today(),party:sup,rate:num('rate')||undefined,bill:val('bill')});
         toast(`Purchase saved: ${rolls} rolls, ${fmt(ws.reduce((a,b)=>a+b,0),2)} kg`); return go('home');
       }
@@ -824,6 +832,7 @@ function vStaff(){
       const ic=t.kind==='Production'?rollSVG(sw0(t.lines[0].it.colour))+arrow+bagSVG(pos.it.t,sw0(pos.it.colour)):t.kind==='Dispatch'?bagSVG(pos.it.t,sw0(pos.it.colour))+arrow+truckSVG():t.kind==='Purchase'?truckSVG()+arrow+rollSVG(sw0(pos.it.colour)):bagSVG(pos.it.t||'',sw0(pos.it.colour))+arrow+printSVG();
       return `<div class="trow"><div class="tic">${ic}</div><b>${fmt(Math.abs(pos.q))}</b>${undoable(t)?`<button class="undo" onclick="staffUndo(this,'${t.id}')">✕</button>`:''}</div>`}).join('')}</div></div>`:''}`;
   }
+  if(SF.flow==='dupe') return `<div class="snav"><button onclick="sHome()">🏠</button><span></span></div><div class="empty" style="gap:8px">${rollSVG('#ddd')}=${rollSVG('#ddd')}<span>✕</span></div>`;
   if(SF.flow==='done') return `<div class="donebox"><div class="tick">✓</div><div class="bn">${SF.msg}</div></div>`;
   const nav=`<div class="snav"><button onclick="sBack()">◀</button><button onclick="sHome()">🏠</button></div>`;
   if(SF.step===0) return nav+staffWho();
@@ -909,7 +918,7 @@ function fOut(){
 /* --- rolls arriving (purchase) --- */
 function fRollIn(){
   const st=S.settings, d=SF.d;
-  if(SF.step===1) return tiles(st.suppliers.map(x=>tile(`<span class="supb lg" style="background:${supC(x)}">${esc(x)}</span>`,`sNext({sup:'${esc(x)}'})`)),'nums');
+  if(SF.step===1) return `<div class="stiles" style="grid-template-columns:1fr;margin-bottom:12px">${tile(`<div class="flowic" style="height:110px">${camSVG()}${arrow}${rollSVG('#a5d6a7')}</div>`,'scanStart(SF.d.by)','style="background:#e3f2fd"')}</div>`+tiles(st.suppliers.map(x=>tile(`<span class="supb lg" style="background:${supC(x)}">${esc(x)}</span>`,`sNext({sup:'${esc(x)}'})`)),'nums');
   if(SF.step===2) return tiles(st.rules.map(r=>r.w).filter((w,i,a)=>a.indexOf(w)===i).map(w=>tile(`<div class="rc">${rollSVG('#ddd')}${big(w+'"')}</div>`,`sNext({w:${w}})`)),'nums');
   if(SF.step===3) return tiles(st.colours.map(c=>tile(`${swBig(c)}<span class="sn">${esc(c)}</span>`,`sNext({c:'${esc(c)}'})`)),'cols');
   if(SF.step===4) return tiles(st.gsms.map(g=>tile(big(g),`sNext({gsm:${g}})`)),'nums');
@@ -930,6 +939,7 @@ function saveRollIn(){
   const d=SF.d, st=S.settings, n=+d.n;
   const it={g:'RAW',t:'Nonwoven Fabric Rolls',gsm:d.gsm,colour:d.c,width:d.w,sup:d.sup}; if(st.supQ[d.sup]) it.quality=st.supQ[d.sup];
   const N=Math.round(n), base=uid().slice(-4).toUpperCase();
+  if([...Array(N)].some((_,i)=>findDupRoll(it,+d['w'+i]))){SF={flow:'dupe',d:{by:d.by}};render();if(navigator.vibrate)navigator.vibrate([80,60,80]);return;}
   staffSave('Purchase',[...Array(N)].map((_,i)=>({it:{...it,rid:base+'-'+(i+1)},q:+d['w'+i],r:1,m:st.rollLen})),{party:d.sup});
   done('+'+fmt(n)+' 🧻');
 }
@@ -951,7 +961,100 @@ function fPrint(){
   }
 }
 
-const GS_CODE="// RAJ NON WOVEN Stock Manager \u2013 Google Sheet sync\n// 1. Change KEY below to your own secret word (type the same in the app).\n// 2. Select \"setup\" at the top and press Run once (allow permissions).\n// 3. Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone.\nconst KEY = 'CHANGE-ME';\n\n// Works inside a Google Sheet, or on its own (then it makes the sheet itself).\nfunction ss_() {\n  let ss = null;\n  try { ss = SpreadsheetApp.getActive(); } catch (e) {}\n  if (ss) return ss;\n  const p = PropertiesService.getScriptProperties();\n  const id = p.getProperty('SHEET_ID');\n  if (id) return SpreadsheetApp.openById(id);\n  ss = SpreadsheetApp.create('RAJ NONWOVEN STOCK data');\n  p.setProperty('SHEET_ID', ss.getId());\n  return ss;\n}\n// Run this once (select \"setup\" and press Run). It asks for permission and shows the sheet link.\nfunction setup() {\n  sh_();\n  Logger.log('Stock sheet: ' + ss_().getUrl());\n}\nfunction sh_() {\n  const ss = ss_();\n  let s = ss.getSheetByName('data');\n  if (!s) {\n    s = ss.insertSheet('data');\n    s.getRange('A:A').setNumberFormat('@');\n    s.appendRow(['id', 'saved at', 'type', 'by', 'summary', 'json']);\n    s.setFrozenRows(1);\n  }\n  return s;\n}\nfunction out_(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\nfunction all_(s) {\n  const n = s.getLastRow();\n  if (n < 2) return [];\n  return s.getRange(2, 1, n - 1, 6).getValues().map(r => ({ id: String(r[0]), type: r[2], data: JSON.parse(r[5]) }));\n}\nfunction doGet(e) {\n  if ((e.parameter || {}).k !== KEY) return out_({ error: 'Wrong key' });\n  return out_({ rows: all_(sh_()) });\n}\nfunction doPost(e) {\n  const d = JSON.parse(e.postData.contents);\n  if (d.k !== KEY) return out_({ error: 'Wrong key' });\n  const lock = LockService.getScriptLock();\n  lock.waitLock(20000);\n  try {\n    const s = sh_(), n = s.getLastRow();\n    const have = new Set(n > 1 ? s.getRange(2, 1, n - 1, 1).getValues().map(r => String(r[0])) : []);\n    const add = (d.rows || []).filter(r => !have.has(String(r.id)))\n      .map(r => [String(r.id), new Date(), r.type, r.by || '', r.text || '', JSON.stringify(r.data)]);\n    if (add.length) s.getRange(s.getLastRow() + 1, 1, add.length, 6).setValues(add);\n    return out_({ rows: all_(s) });\n  } finally {\n    lock.releaseLock();\n  }\n}\n";
+/* ================= ROLL DUPLICATE CHECK ================= */
+function rollFinger(it,w){return [it.sup||'',it.gsm||'',normKey(it.colour),it.width||'',(+w).toFixed(2)].join('|');}
+function findDupRoll(it,w,rid){
+  for(const t of S.txns) if(t.kind==='Purchase'||t.kind==='Opening') for(const l of t.lines){
+    const x=l.it; if(x.t!=='Nonwoven Fabric Rolls'||!(l.q>0)) continue;
+    if(rid&&x.rid&&x.sup===it.sup&&String(x.rid)===String(rid)) return t;
+    if(Math.abs((l.r||0)-1)<1e-6&&rollFinger(x,l.q)===rollFinger(it,w)) return t;
+  }
+  return null;
+}
+const normKey=c=>String(c||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const COLOUR_ALIAS={royalblue:'R Blue',rblue:'R Blue',lemonyellow:'L Yellow',lemon:'L Yellow',lyellow:'L Yellow',goldenyellow:'G Yellow',gyellow:'G Yellow',ramagreen:'R Green',rgreen:'R Green',skyblue:'M Blue',mblue:'M Blue',gray:'Grey',offwhite:'Ivory',cream:'Ivory'};
+function normColour(c){const k=normKey(c);if(!k)return '';const all=[...S.settings.colours,...(S.settings.wasteColours||[])];
+  return all.find(x=>normKey(x)===k)||COLOUR_ALIAS[k]||String(c).trim().replace(/\./g,' ').replace(/\s+/g,' ').replace(/\b\w/g,m=>m.toUpperCase());}
+function normSup(s){const k=String(s||'').toUpperCase();return S.settings.suppliers.find(x=>k.includes(x.toUpperCase()))||'';}
+
+/* ================= 📷 STICKER / PACKING LIST SCAN ================= */
+let SCAN=null; // {rolls:[], busy, err, by}
+const camSVG=()=>SVG(`<rect x="6" y="18" width="52" height="36" rx="6" fill="#455a64" stroke="#263238" stroke-width="2"/><rect x="22" y="10" width="20" height="10" rx="3" fill="#455a64" stroke="#263238" stroke-width="2"/><circle cx="32" cy="36" r="11" fill="#90caf9" stroke="#fff" stroke-width="3"/>`);
+const galSVG=()=>SVG(`<rect x="8" y="12" width="48" height="40" rx="5" fill="#fff" stroke="#263238" stroke-width="2.5"/><path d="M12 46l14-16 10 11 6-6 10 11z" fill="#66bb6a"/><circle cx="44" cy="22" r="5" fill="#ffca28"/>`);
+function scanStart(by){SCAN={rolls:[],busy:0,err:'',by};render();}
+function scanPick(cam){const i=document.createElement('input');i.type='file';i.accept='image/*';if(cam)i.capture='environment';i.onchange=()=>{if(i.files[0])scanFile(i.files[0]);};i.click();}
+async function scanFile(f){
+  if(!SY.url){SCAN.err='Connect the Google Sheet first (Settings).';render();return;}
+  SCAN.busy=1;SCAN.err='';render();
+  try{
+    const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('Not a photo'));im.src=URL.createObjectURL(f);});
+    const M=1600,sc=Math.min(1,M/Math.max(img.width,img.height)),c=document.createElement('canvas');
+    c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    const b64=c.toDataURL('image/jpeg',0.85).split(',')[1];
+    const r=await (await fetch(SY.url,{method:'POST',body:JSON.stringify({k:SY.k,action:'read',img:b64})})).json();
+    if(r.error) throw new Error(r.error);
+    const res=r.result||{}, sup=normSup(res.supplier), list=res.rolls||[];
+    list.forEach(x=>SCAN.rolls.push(normRoll(x,sup)));
+    if(!list.length) SCAN.err='No roll found in this photo. Try again closer, with good light.';
+  }catch(e){SCAN.err='Could not read: '+String(e.message||e).slice(0,160);}
+  SCAN.busy=0;render();
+}
+function normRoll(x,sup){
+  const st=S.settings, w=+x.width||null, rn=String(x.rollNo||'').trim();
+  const r={sup, gsm:+x.gsm||null, colour:normColour(x.colour), width:w?Math.round(w):null, m:+x.metres||st.rollLen, net:+x.net||null, rollNo:rn};
+  return r;
+}
+function scanCheck(r){
+  const miss=['sup','gsm','colour','width','net'].filter(k=>!r[k]);
+  if(miss.length) return {miss,dup:false,ok:false};
+  const fp=o=>rollFinger({gsm:o.gsm,colour:o.colour,width:o.width,sup:o.sup},o.net);
+  const first=SCAN.rolls.findIndex(o=>!o.del&&fp(o)===fp(r));
+  const it={g:'RAW',t:'Nonwoven Fabric Rolls',gsm:r.gsm,colour:r.colour,width:r.width,sup:r.sup};
+  const dup=first!==SCAN.rolls.indexOf(r)||!!findDupRoll(it,r.net,r.rollNo.length>=4?r.rollNo:'');
+  return {miss,dup,ok:!dup};
+}
+function vScan(){
+  const own=MODE==='owner', st=S.settings, live=SCAN.rolls.filter(r=>!r.del), good=live.filter(r=>scanCheck(r).ok);
+  const ed=(i,f,type,opts)=>opts?`<select onchange="SCAN.rolls[${i}].${f}=${type==='n'?'+this.value||null':'this.value'};render()">${opt(opts,SCAN.rolls[i][f]??'','?')}</select>`
+    :`<input type="number" inputmode="decimal" value="${SCAN.rolls[i][f]??''}" onchange="SCAN.rolls[${i}].${f}=+this.value||null;render()">`;
+  const cards=SCAN.rolls.map((r,i)=>{if(r.del)return '';const c=scanCheck(r);
+    const cls=c.ok?'ok':c.dup?'dup':'bad';
+    return `<div class="scard ${cls}">
+      <div class="shead">${r.sup?supTile(r.sup):'<span class="supb" style="background:#c62828">?</span>'}<span class="sstat">${c.ok?'✓':c.dup?'= ✕':'⚠'}</span><button class="undo" onclick="SCAN.rolls[${i}].del=1;render()">🗑</button></div>
+      ${own?`<div class="sedit"><label>Company</label>${ed(i,'sup','s',st.suppliers)}<label>Width "</label>${ed(i,'width','n')}<label>GSM</label>${ed(i,'gsm','n')}<label>Colour</label>${ed(i,'colour','s',[...new Set([...st.colours,r.colour].filter(Boolean))])}<label>Net kg</label>${ed(i,'net','n')}<label>Metres</label>${ed(i,'m','n')}</div>`
+        :`<div class="rc">${rollSVG(sw0(r.colour))}<div>${big((r.width||'?')+'"')}<div class="sub">${swBig(r.colour)}${r.gsm||'?'}</div><div class="sub qty">${r.net?fmt(r.net,2)+' kg':'? kg'}</div></div></div>`}
+      ${r.rollNo?`<div class="muted">Roll no. ${esc(r.rollNo)}</div>`:''}
+      ${c.dup?`<div class="muted" style="color:#b35c00">Already in stock – will not be added again</div>`:''}
+      ${c.miss.length?`<div class="muted" style="color:#c62828">Missing: ${c.miss.join(', ')}${own?'':' – owner will fix'}</div>`:''}</div>`;}).join('');
+  return `<div class="snav"><button onclick="SCAN=null;render()">✕</button><span></span></div>
+    <div class="stiles" style="grid-template-columns:1fr 1fr">
+      ${tile(`<div class="flowic" style="height:90px">${camSVG()}</div>`,'scanPick(1)','style="background:#e3f2fd"')}
+      ${tile(`<div class="flowic" style="height:90px">${galSVG()}</div>`,'scanPick(0)','style="background:#f1f8e9"')}</div>
+    ${SCAN.busy?`<div class="busy"><div class="spin"></div></div>`:''}
+    ${SCAN.err?`<div class="err" style="display:block">${esc(SCAN.err)}</div>`:''}
+    <div class="scards">${cards}</div>
+    ${live.length?`<div class="bigcount">${good.length} 🧻 · ${fmt(good.reduce((s,r)=>s+r.net,0),2)} kg</div>
+      <button class="okbig" ${good.length&&!SCAN.busy?'':'disabled'} onclick="scanSave()">✓</button>`:''}`;
+}
+function scanSave(){
+  const st=S.settings, good=SCAN.rolls.filter(r=>!r.del&&scanCheck(r).ok); if(!good.length) return;
+  const by=SCAN.by!=null&&st.staff?.[SCAN.by]?{by:st.staff[SCAN.by].n}:{};
+  const groups={}; good.forEach(r=>(groups[r.sup]=groups[r.sup]||[]).push(r));
+  for(const [sup,rs] of Object.entries(groups)){
+    const base=uid().slice(-4).toUpperCase();
+    const lines=rs.map((r,i)=>{const it={g:'RAW',t:'Nonwoven Fabric Rolls',gsm:r.gsm,colour:r.colour,width:r.width,sup,rid:r.rollNo.length>=4?r.rollNo:base+'-'+(i+1)};
+      if(st.supQ[sup]) it.quality=st.supQ[sup];
+      if(!st.colours.includes(r.colour)&&!(st.wasteColours||[]).includes(r.colour)) st.colours.push(r.colour);
+      if(!st.gsms.includes(r.gsm)){st.gsms.push(r.gsm);st.gsms.sort((a,b)=>a-b);}
+      return {it,q:r.net,r:1,m:r.m};});
+    addTxn('Purchase',lines,{party:sup,note:'📷 scanned',...by});
+  }
+  const n=good.length; SCAN=null;
+  if(MODE==='staff'){SF={flow:'done',msg:'+'+n+' 🧻'};render();if(navigator.vibrate)navigator.vibrate(120);setTimeout(()=>{if(SF&&SF.flow==='done'){SF=null;render();}},2200);}
+  else {toast(`✓ ${n} rolls added`);go('dash');}
+}
+
+const GS_CODE="// RAJ NON WOVEN Stock Manager \u2013 Google Sheet sync\n// 1. Change KEY below to your own secret word (type the same in the app).\n// 2. Select \"setup\" at the top and press Run once (allow permissions).\n// 3. Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone.\n// Updating later: Deploy > Manage deployments > \u270e Edit > Version: New version > Deploy (same link).\nconst KEY = 'CHANGE-ME';\n// Free AI key for reading roll stickers: https://aistudio.google.com/apikey  (paste between the quotes)\nconst GEMINI_KEY = '';\n\n// Works inside a Google Sheet, or on its own (then it makes the sheet itself).\nfunction ss_() {\n  let ss = null;\n  try { ss = SpreadsheetApp.getActive(); } catch (e) {}\n  if (ss) return ss;\n  const p = PropertiesService.getScriptProperties();\n  const id = p.getProperty('SHEET_ID');\n  if (id) return SpreadsheetApp.openById(id);\n  ss = SpreadsheetApp.create('RAJ NONWOVEN STOCK data');\n  p.setProperty('SHEET_ID', ss.getId());\n  return ss;\n}\n// Run this once (select \"setup\" and press Run). It asks for permission and shows the sheet link.\nfunction setup() {\n  sh_();\n  Logger.log('Stock sheet: ' + ss_().getUrl());\n}\nfunction sh_() {\n  const ss = ss_();\n  let s = ss.getSheetByName('data');\n  if (!s) {\n    s = ss.insertSheet('data');\n    s.getRange('A:A').setNumberFormat('@');\n    s.appendRow(['id', 'saved at', 'type', 'by', 'summary', 'json']);\n    s.setFrozenRows(1);\n  }\n  return s;\n}\nfunction out_(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\nfunction all_(s) {\n  const n = s.getLastRow();\n  if (n < 2) return [];\n  return s.getRange(2, 1, n - 1, 6).getValues().map(r => ({ id: String(r[0]), type: r[2], data: JSON.parse(r[5]) }));\n}\nfunction doGet(e) {\n  if ((e.parameter || {}).k !== KEY) return out_({ error: 'Wrong key' });\n  return out_({ rows: all_(sh_()) });\n}\nfunction doPost(e) {\n  const d = JSON.parse(e.postData.contents);\n  if (d.k !== KEY) return out_({ error: 'Wrong key' });\n  if (d.action === 'read') return out_(readSticker_(d.img));\n  const lock = LockService.getScriptLock();\n  lock.waitLock(20000);\n  try {\n    const s = sh_(), n = s.getLastRow();\n    const have = new Set(n > 1 ? s.getRange(2, 1, n - 1, 1).getValues().map(r => String(r[0])) : []);\n    const add = (d.rows || []).filter(r => !have.has(String(r.id)))\n      .map(r => [String(r.id), new Date(), r.type, r.by || '', r.text || '', JSON.stringify(r.data)]);\n    if (add.length) s.getRange(s.getLastRow() + 1, 1, add.length, 6).setValues(add);\n    return out_({ rows: all_(s) });\n  } finally {\n    lock.releaseLock();\n  }\n}\n\n// ---- Read a roll sticker or a supplier packing list with Gemini ----\nconst PROMPT_ = `You read photos from a non-woven fabric bag factory in India.\nThe photo is either ONE roll sticker or a supplier PACKING LIST with many rolls.\nSuppliers: KALSON (printed label says \"KALSON NUVOTECH LLP\", has barcode),\nAARCH (label has the AARCH NONWOVEN logo), AROMA (plain white label with printed headings\nGSM/COLOUR/WIDTH/LENGTH/G.WT./N.WT./DATE+NAME and handwritten values, no company name).\nFor each roll return: gsm (number), colour (as written, e.g. \"White\", \"L.Yellow\", \"R.Blue\"),\nwidth (inches, number; on AROMA labels WIDTH may be written like 43\" or 43),\nmetres (LENGTH/Meter, number, usually 1200), gross (kg), net (kg, N.WT / Net Wt), rollNo (string or \"\").\nHandwriting: read digits carefully. If a value is unreadable use null.\nReturn JSON only: {\"supplier\":\"KALSON|AARCH|AROMA|UNKNOWN\",\"kind\":\"sticker|packing_list\",\"rolls\":[{...}]}`;\nfunction readSticker_(b64) {\n  if (!GEMINI_KEY) return { error: 'No GEMINI_KEY in Apps Script' };\n  const models = ['gemini-flash-latest', 'gemini-2.5-flash'];\n  let last = '';\n  for (const m of models) {\n    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent?key=' + GEMINI_KEY, {\n      method: 'post', contentType: 'application/json', muteHttpExceptions: true,\n      payload: JSON.stringify({\n        contents: [{ parts: [{ text: PROMPT_ }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] }],\n        generationConfig: { responseMimeType: 'application/json', temperature: 0 }\n      })\n    });\n    const txt = res.getContentText();\n    if (res.getResponseCode() !== 200) { last = txt.slice(0, 300); continue; }\n    try {\n      const j = JSON.parse(txt);\n      return { result: JSON.parse(j.candidates[0].content.parts[0].text) };\n    } catch (e) { last = 'Could not read: ' + txt.slice(0, 200); }\n  }\n  return { error: last };\n}\n";
 /* --- owner unlock from staff mode --- */
 let pinBuf='';
 function vPin(){return `<div class="snav"><button onclick="pinOpen=0;pinBuf='';render()">◀</button></div><div class="ptitle">🔒</div><div class="pdisp">${'●'.repeat(pinBuf.length)||'<span class="muted">····</span>'}</div>

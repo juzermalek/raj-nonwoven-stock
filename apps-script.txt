@@ -2,7 +2,10 @@
 // 1. Change KEY below to your own secret word (type the same in the app).
 // 2. Select "setup" at the top and press Run once (allow permissions).
 // 3. Deploy > New deployment > Web app > Execute as: Me, Who has access: Anyone.
+// Updating later: Deploy > Manage deployments > ✎ Edit > Version: New version > Deploy (same link).
 const KEY = 'CHANGE-ME';
+// Free AI key for reading roll stickers: https://aistudio.google.com/apikey  (paste between the quotes)
+const GEMINI_KEY = '';
 
 // Works inside a Google Sheet, or on its own (then it makes the sheet itself).
 function ss_() {
@@ -47,6 +50,7 @@ function doGet(e) {
 function doPost(e) {
   const d = JSON.parse(e.postData.contents);
   if (d.k !== KEY) return out_({ error: 'Wrong key' });
+  if (d.action === 'read') return out_(readSticker_(d.img));
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -59,4 +63,37 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---- Read a roll sticker or a supplier packing list with Gemini ----
+const PROMPT_ = `You read photos from a non-woven fabric bag factory in India.
+The photo is either ONE roll sticker or a supplier PACKING LIST with many rolls.
+Suppliers: KALSON (printed label says "KALSON NUVOTECH LLP", has barcode),
+AARCH (label has the AARCH NONWOVEN logo), AROMA (plain white label with printed headings
+GSM/COLOUR/WIDTH/LENGTH/G.WT./N.WT./DATE+NAME and handwritten values, no company name).
+For each roll return: gsm (number), colour (as written, e.g. "White", "L.Yellow", "R.Blue"),
+width (inches, number; on AROMA labels WIDTH may be written like 43" or 43),
+metres (LENGTH/Meter, number, usually 1200), gross (kg), net (kg, N.WT / Net Wt), rollNo (string or "").
+Handwriting: read digits carefully. If a value is unreadable use null.
+Return JSON only: {"supplier":"KALSON|AARCH|AROMA|UNKNOWN","kind":"sticker|packing_list","rolls":[{...}]}`;
+function readSticker_(b64) {
+  if (!GEMINI_KEY) return { error: 'No GEMINI_KEY in Apps Script' };
+  const models = ['gemini-flash-latest', 'gemini-2.5-flash'];
+  let last = '';
+  for (const m of models) {
+    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent?key=' + GEMINI_KEY, {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({
+        contents: [{ parts: [{ text: PROMPT_ }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0 }
+      })
+    });
+    const txt = res.getContentText();
+    if (res.getResponseCode() !== 200) { last = txt.slice(0, 300); continue; }
+    try {
+      const j = JSON.parse(txt);
+      return { result: JSON.parse(j.candidates[0].content.parts[0].text) };
+    } catch (e) { last = 'Could not read: ' + txt.slice(0, 200); }
+  }
+  return { error: last };
 }
