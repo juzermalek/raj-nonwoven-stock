@@ -76,11 +76,29 @@ width (inches, number; on AROMA labels WIDTH may be written like 43" or 43),
 metres (LENGTH/Meter, number, usually 1200), gross (kg), net (kg, N.WT / Net Wt), rollNo (string or "").
 Handwriting: read digits carefully. If a value is unreadable use null.
 Return JSON only: {"supplier":"KALSON|AARCH|AROMA|UNKNOWN","kind":"sticker|packing_list","rolls":[{...}]}`;
+// Finds Google's current fast Gemini models by itself, so a retired model never breaks scanning.
+function models_() {
+  const p = PropertiesService.getScriptProperties();
+  const cached = p.getProperty('GEMINI_MODEL');
+  let found = [];
+  try {
+    const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=' + GEMINI_KEY, { muteHttpExceptions: true });
+    const ok = (JSON.parse(r.getContentText()).models || [])
+      .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0)
+      .map(m => m.name.replace('models/', ''))
+      .filter(n => /^gemini-[0-9.]+-flash(-lite)?$/.test(n));
+    const ver = n => parseFloat(n.split('-')[1]);
+    const lite = ok.filter(n => /lite$/.test(n)).sort((a, b) => ver(b) - ver(a));
+    const full = ok.filter(n => !/lite$/.test(n)).sort((a, b) => ver(b) - ver(a));
+    found = lite.concat(full);
+  } catch (e) {}
+  const list = [cached].concat(found, ['gemini-flash-lite-latest', 'gemini-flash-latest']).filter(Boolean);
+  return list.filter((m, i) => list.indexOf(m) === i).slice(0, 5);
+}
 function readSticker_(b64) {
   if (!GEMINI_KEY) return { error: 'No GEMINI_KEY in Apps Script' };
-  const models = ['gemini-flash-latest', 'gemini-2.5-flash'];
-  let last = '';
-  for (const m of models) {
+  const errs = [];
+  for (const m of models_()) {
     const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent?key=' + GEMINI_KEY, {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       payload: JSON.stringify({
@@ -89,11 +107,20 @@ function readSticker_(b64) {
       })
     });
     const txt = res.getContentText();
-    if (res.getResponseCode() !== 200) { last = txt.slice(0, 300); continue; }
+    if (res.getResponseCode() !== 200) {
+      errs.push(m + ': ' + res.getResponseCode() + ' ' + txt.slice(0, 160).replace(/\s+/g, ' '));
+      if (PropertiesService.getScriptProperties().getProperty('GEMINI_MODEL') === m) PropertiesService.getScriptProperties().deleteProperty('GEMINI_MODEL');
+      continue;
+    }
     try {
       const j = JSON.parse(txt);
-      return { result: JSON.parse(j.candidates[0].content.parts[0].text) };
-    } catch (e) { last = 'Could not read: ' + txt.slice(0, 200); }
+      const parts = j.candidates[0].content.parts.filter(x => x.text && !x.thought);
+      const out = JSON.parse(parts[parts.length - 1].text);
+      PropertiesService.getScriptProperties().setProperty('GEMINI_MODEL', m);
+      return { result: out, model: m };
+    } catch (e) { errs.push(m + ': could not read answer'); }
   }
-  return { error: last };
+  return { error: errs.join(' | ') };
 }
+// Run this to test which AI model works (shows in Execution log).
+function testAI() { Logger.log(models_().join(', ')); }
