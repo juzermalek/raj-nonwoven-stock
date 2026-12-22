@@ -149,7 +149,7 @@ const LS = 'raj_stock_v1';
 const RAW_TYPES = [
   {t:'Nonwoven Fabric Rolls', u:'kg', roll:1, gsm:1, colour:1, width:1, quality:1, metres:1},
   {t:'LD Packaging', u:'kg'},
-  {t:'BOPP Laminated Bags', u:'pcs', size:1, note:'Purchase & sell only (not made)'},
+  {t:'BOPP Laminated Bags', u:'pcs', size:1, colour:1, bopp:1, note:'BOPP laminated box bags — purchase & sell only (not made). Size = W x H x gusset.'},
   {t:'Printing Colours', u:'kg', colour:1},
   {t:'Printing Chemicals', u:'ltr'},
   {t:'Printer Cleaner Liquid', u:'ltr'},
@@ -204,6 +204,7 @@ try{ S = JSON.parse(localStorage.getItem(LS)) || defState(); }catch(e){ S = defS
     S.txns.forEach(t=>t.lines.forEach(l=>{ if(raw(l.it)&&m[key(l.it)]) l.it={...l.it,sup:m[key(l.it)]}; }));
     S.v3=1;
   }
+  if(!S.settings.boppSizes){S.settings.boppSizes=['7x9x3','10x12x4','12.5x14x4','15x12x4','17x14x5'];S.settings.boppColours=['White','Black','Grey','Ivory','Cream','Silver','Golden Printed','Rangoli Brown','Wine','Bottle Green','P Green','L Yellow','Orange','Red','M Red','R Blue','M Pink'];}
   if(!S.v4){ // colour chart (Dec 2026): normal bags use chart colours, waste bags use Mix
     const chart=['White','Black','Grey','Ivory','Beige','L Yellow','G Yellow','Orange','Red','Pink','M Blue','R Green'], st=S.settings;
     st.colours=[...chart,...st.colours.filter(c=>!chart.includes(c)&&c!=='Mix')];
@@ -292,8 +293,8 @@ function ibFields(p){
     if(rt.note) h+=`<div class="muted" style="margin-top:6px">${esc(rt.note)}</div>`;
     h+='<div class="row">';
     if(rt.gsm) h+=`<div><label>GSM</label><select id="${p}gsm">${opt(st.gsms,'','— choose —')}</select></div>`;
-    if(rt.colour) h+=`<div><label>Colour</label><select id="${p}colour">${opt(st.colours,'','— choose —')}</select></div>`;
-    if(rt.size) h+=`<div><label>Size</label><select id="${p}size">${opt(st.sizes.map(s=>s.n),'','— choose —')}</select></div>`;
+    if(rt.colour) h+=`<div><label>Colour</label><select id="${p}colour">${opt(rt.bopp?(st.boppColours||[]):st.colours,'','— choose —')}</select></div>`;
+    if(rt.size) h+=`<div><label>Size</label><select id="${p}size">${opt(rt.bopp?(st.boppSizes||[]):st.sizes.map(s=>s.n),'','— choose —')}</select></div>`;
     if(rt.width) h+=`<div><label>Roll width (inch)</label><select id="${p}width">${opt(st.rules.filter((r,i,a)=>a.findIndex(x=>x.w===r.w)===i).map(r=>({v:r.w,l:r.w+'" → '+[...new Set(st.rules.filter(x=>x.w===r.w).map(x=>x.size))].join(' / ')})),'','— choose —')}</select></div>`;
     if(rt.roll&&!$('#sup')) h+=`<div><label>Company</label><select id="${p}sup">${opt(st.suppliers,'','— not known —')}</select></div>`;
     if(rt.quality) h+=`<div><label>Quality</label><select id="${p}quality">${opt(st.qualities,st.supQ[val('sup')]||'')}</select></div>`;
@@ -377,7 +378,7 @@ function vHome(){
 let DF={colour:'',size:'',gsm:'',sup:''};
 const SERIES=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17'];      // companies (validated)
 const GRADEC={'100% Virgin':'#008a17','70% Virgin':'#f2a600','C Category (Waste)':'#ee7fac'}; // categories (validated)
-const SWATCH={white:'#ffffff',black:'#262626',grey:'#8a9096',ivory:'#e6d5b0',beige:'#8c7b6e','l yellow':'#f2e21c','g yellow':'#ffa31a',orange:'#ff5a1a',red:'#d9102e',pink:'#f77aa0','m blue':'#1aa7e8','r blue':'#1f3fbf','r green':'#12a19b',green:'#2e7d32',blue:'#1565c0',yellow:'#fbc02d',purple:'#7b1fa2',gray:'#9e9e9e',brown:'#6d4c41',maroon:'#7b1e1e',navy:'#1a237e',cream:'#f3e5c0',skin:'#e8c4a0',parrot:'#4caf50',sky:'#4fc3f7'};
+const SWATCH={silver:'#c0c4c8','golden printed':'#d4a017','rangoli brown':'#8b4a2b',wine:'#722f37','bottle green':'#0b4d2c','p green':'#4caf50','m red':'#800020','m pink':'#e0218a',white:'#ffffff',black:'#262626',grey:'#8a9096',ivory:'#e6d5b0',beige:'#8c7b6e','l yellow':'#f2e21c','g yellow':'#ffa31a',orange:'#ff5a1a',red:'#d9102e',pink:'#f77aa0','m blue':'#1aa7e8','r blue':'#1f3fbf','r green':'#12a19b',green:'#2e7d32',blue:'#1565c0',yellow:'#fbc02d',purple:'#7b1fa2',gray:'#9e9e9e',brown:'#6d4c41',maroon:'#7b1e1e',navy:'#1a237e',cream:'#f3e5c0',skin:'#e8c4a0',parrot:'#4caf50',sky:'#4fc3f7'};
 const supC=x=>{const i=S.settings.suppliers.indexOf(x);return i>=0?SERIES[i%SERIES.length]:'#9aa3ad';};
 const gradeC=x=>GRADEC[x]||'#9aa3ad';
 const sw=c=>{const k=String(c||'').toLowerCase();const bg=k==='mix'?'conic-gradient(#d32f2f,#fbc02d,#2e7d32,#1565c0,#d32f2f)':(SWATCH[k]||'#cfd6de');return `<span class="sw" style="background:${bg}"></span>`;};
@@ -394,7 +395,7 @@ function rollShelf(rolls,rollSize){
     const rows=list.map(b=>`<div class="rrow"><div class="rl">${sw(b.it.colour)}<b>${esc(b.it.colour||'—')}</b><span class="gs">${b.it.gsm||'?'} gsm</span>
         <div class="rs">${b.it.sup?dot(supC(b.it.sup))+esc(b.it.sup):'—'}${b.it.quality?' · '+esc(b.it.quality):''}</div></div>
         <div class="rv"><b>${fmt(b.r,b.r%1?1:0)}</b> 🧻<small>${fmt(b.q,1)} kg</small></div></div>`).join('');
-    return `<div class="wblock"><div class="wh"><span class="ww">${w?w+'"':'?'}</span><span class="wz">${size?'→ '+size.replace('x','×'):'<span class="low">size not set</span>'}</span><span class="wt">${fmt(n,n%1?1:0)} 🧻 · ${fmt(kg,1)} kg</span></div>
+    return `<div class="wblock"><div class="wh"><span class="ww">${w?w+'"':'?'}</span><span class="wz">${size?'→ '+size.replace(/x/g,'×'):'<span class="low">size not set</span>'}</span><span class="wt">${fmt(n,n%1?1:0)} 🧻 · ${fmt(kg,1)} kg</span></div>
       <div class="shelf">${dots}</div>${rows}</div>`;}).join('');
 }
 /* mobile-friendly bag stock: one block per size */
@@ -409,7 +410,7 @@ function bagShelf(bags){
       const sub=[it.grade?dot(gradeC(it.grade))+esc(it.grade):'', it.gsm?it.gsm+' gsm':'', it.sup?esc(it.sup):'', it.variant?esc(it.variant):'', it.cat?esc(it.cat.split(' –')[0]):''].filter(Boolean).join(' · ');
       return `<div class="rrow"><div class="rl">${sw(it.colour)}<b>${esc(it.colour||'—')}</b><span class="gs">${esc(it.t.replace(' Bags',''))}</span>${it.stage==='Printed'?' <span class="tag p">Printed</span>':''}
         <div class="rs">${sub||'—'}</div></div><div class="rv"><b>${fmt(b.q)}</b><small>pcs</small></div></div>`;}).join('');
-    return `<div class="wblock"><div class="wh"><span class="ww">${esc(z.replace('x','×'))}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div>
+    return `<div class="wblock"><div class="wh"><span class="ww">${esc(z.replace(/x/g,'×'))}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div>
       <div class="shelf">${chips}</div>${rows}</div>`;}).join('');
 }
 /* printed bags grouped by job */
@@ -418,7 +419,7 @@ function printedShelf(list){
   PJ=[]; const J=new Map(); list.forEach(b=>{const j=b.it.job||NOJ;if(!J.has(j))J.set(j,[]);J.get(j).push(b);});
   return [...J.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([j,l])=>{l.sort((a,b)=>b.q-a.q);const n=l.reduce((s,b)=>s+b.q,0);
     const rows=l.map(b=>{const it=b.it;const sub=[it.grade?dot(gradeC(it.grade))+esc(it.grade):'',it.gsm?it.gsm+' gsm':'',it.sup?esc(it.sup):'',it.variant?esc(it.variant):''].filter(Boolean).join(' · ');
-      return `<div class="rrow"><div class="rl"><b>${esc((it.size||'?').replace('x','×'))}</b> ${sw(it.colour)}<b>${esc(it.colour||'—')}</b><span class="gs">${esc(it.t.replace(' Bags',''))}</span><div class="rs">${sub||'—'}</div></div><div class="rv"><b>${fmt(b.q)}</b><small>pcs</small></div></div>`;}).join('');
+      return `<div class="rrow"><div class="rl"><b>${esc((it.size||'?').replace(/x/g,'×'))}</b> ${sw(it.colour)}<b>${esc(it.colour||'—')}</b><span class="gs">${esc(it.t.replace(' Bags',''))}</span><div class="rs">${sub||'—'}</div></div><div class="rv"><b>${fmt(b.q)}</b><small>pcs</small></div></div>`;}).join('');
     const pi=PJ.push(j===NOJ?'\u0000':j)-1, pend=j===NOJ;
     const head=JE===pi?`<div class="row" style="margin:6px 0"><input id="je_in" list="joblist2" value="${pend?'':esc(j)}" placeholder="Job / party name" autocomplete="off"><button class="btn" onclick="jobRename(${pi})">Save</button><button class="btn sec" onclick="JE=-1;render()">✕</button></div><datalist id="joblist2">${(S.settings.jobs||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`
       :`<div class="wh"><span class="ww" style="font-size:18px${pend?';color:var(--r)':''}">${pend?'⚠ Job name pending':'🖨 '+esc(j)}</span><span class="wz"><button class="btn sec sm" onclick="JE=${pi};render()">✏${pend?' Add name':''}</button>${pend?'':` <button class="btn sm" style="background:#e8590c" onclick="PDJ=PJ[${pi}];go('entry','pdel')">🚚 Sell</button>`}</span><span class="wt">${fmt(n)} pcs</span></div>`;
@@ -456,34 +457,36 @@ let PDJ='';
 function pdJobs(){return [...new Set(posList(it=>it.g==='FG'&&it.stage==='Printed'&&it.job).map(b=>b.it.job))].sort();}
 function pdList(j){return posList(it=>it.g==='FG'&&it.stage==='Printed'&&it.job===j).sort((a,b)=>String(b.it.size).localeCompare(String(a.it.size),undefined,{numeric:true})||b.q-a.q);}
 function pdSum(){const e=$('#pdsum');if(!e)return;const l=pdList(val('pdjob')||PDJ);let t=0;l.forEach((b,i)=>t+=Math.max(0,Math.round(num('pd'+i))));e.innerHTML=`Selling: <b>${fmt(t)}</b> pcs of ${fmt(l.reduce((a,b)=>a+b.q,0))}`;}
+const isBopp=t=>t==='BOPP Laminated Bags';
+function slipItem(t,cat,size,colour,g,v){return isBopp(t)?{g:'RAW',t,size,colour}:{g:'FG',t,...(cat?{cat}:{}),size,colour,...(g?{grade:g}:{}),...(v?{variant:v}:{}),stage:'Plain'};}
 /* ---- sale slip: parse notebook shorthand "14x19 white 3600 LY 1100" ---- */
 function slipParse(txt){const items=[],bad=[];let bundles=0;
   String(txt||'').split(/\n/).forEach(line=>{let size='',words=[],got=0;
-    const toks=line.replace(/[,;:+\-–=]/g,' ').match(/\d+\s*[x×*X]\s*\d+|\d+(?:\.\d+)?|[A-Za-z][A-Za-z.]*/g)||[];
+    const toks=line.replace(/[,;:+\-–=]/g,' ').match(/\d+(?:\.\d+)?\s*[x×*X]\s*\d+(?:\.\d+)?(?:\s*[x×*X]\s*\d+(?:\.\d+)?)?|\d+(?:\.\d+)?|[A-Za-z][A-Za-z.]*/g)||[];
     toks.forEach((tk,i)=>{
-      if(/^\d+\s*[x×*X]\s*\d+$/.test(tk)){size=tk.replace(/\s/g,'').replace(/[×*X]/,'x');words=[];return;}
+      if(/^[\d.]+\s*[x×*X]/.test(tk)){size=tk.replace(/\s/g,'').replace(/[×*X]/g,'x');words=[];return;}
       if(/^\d/.test(tk)){if(!words.length)return; const c=slipColour(words); if(!c){bad.push(words.join(' '));words=[];return;}
         if(!size){bad.push('size missing before '+c);words=[];return;} items.push({size,colour:c,q:Math.round(+tk)});got=1;words=[];return;}
       words.push(tk);});
     if(words.length&&words.some(w=>slipColour([w]))) bad.push(words.join(' ')+' (no qty)');
     if(got) bundles++;});
   return {items,bad,bundles,total:items.reduce((a,x)=>a+x.q,0)};}
-function slipColour(words){const all=[...S.settings.colours,...(S.settings.wasteColours||[])];
+function slipColour(words){const all=[...S.settings.colours,...(S.settings.wasteColours||[]),...(S.settings.boppColours||[])];
   for(let n=Math.min(3,words.length);n>=1;n--){const k=normKey(words.slice(-n).join(''));if(!k)continue;
     const hit=all.find(x=>normKey(x)===k)||(COLOUR_ALIAS[k]&&all.includes(COLOUR_ALIAS[k])?COLOUR_ALIAS[k]:'');if(hit)return hit;}
   return '';}
 function slipAlloc(P,t,cat,grade,variant){const sum=new Map();P.items.forEach(x=>{const k=x.size+'|'+x.colour;sum.set(k,(sum.get(k)||0)+x.q);});
-  const stock=posList(it=>it.g==='FG'&&it.stage!=='Printed'&&it.t===t&&(!cat||it.cat===cat)&&(!grade||it.grade===grade)&&(!variant||it.variant===variant));
+  const stock=isBopp(t)?posList(it=>it.t===t):posList(it=>it.g==='FG'&&it.stage!=='Printed'&&it.t===t&&(!cat||it.cat===cat)&&(!grade||it.grade===grade)&&(!variant||it.variant===variant));
   const rows=[...sum.entries()].map(([k,q])=>{const [size,colour]=k.split('|');const m=stock.filter(b=>b.it.size===size&&b.it.colour===colour).sort((a,b)=>b.q-a.q);
     const have=m.reduce((a,b)=>a+b.q,0);return {size,colour,q,have,short:Math.max(0,q-have),keys:m.map(b=>key(b.it))};});
   rows.sort((a,b)=>a.size.localeCompare(b.size,undefined,{numeric:true})||a.colour.localeCompare(b.colour));return {rows};}
-function slipPrev(){const box=$('#sprev');if(!box)return;const P=slipParse(val('slip')),[t0,cat]=val('stype').split('|'),t=val('sgrade')?t0:'';
+function slipPrev(){const box=$('#sprev');if(!box)return;const P=slipParse(val('slip')),[t0,cat]=val('stype').split('|'),t=(val('sgrade')||isBopp(t0))?t0:'';
   if(!P.items.length&&!P.bad.length){box.innerHTML='Type the slip…';return;}
   const A=t?slipAlloc(P,t,cat,val('sgrade'),val('svariant')):{rows:slipAlloc(P,'\u0000').rows};
   const Z=new Map();A.rows.forEach(r=>{if(!Z.has(r.size))Z.set(r.size,[]);Z.get(r.size).push(r);});
   const sh=A.rows.reduce((a,r)=>a+(t?r.short:0),0);
   box.innerHTML=`<b>${fmt(P.total)} pcs · ${P.bundles} bundles</b>${P.bad.length?`<div class="low">⚠ Not understood: ${P.bad.map(esc).join(', ')}</div>`:''}
-    ${[...Z.entries()].map(([z,l])=>`<div style="margin-top:6px"><b>${esc(z.replace('x','×'))}</b> <small class="muted">${fmt(l.reduce((a,r)=>a+r.q,0))} pcs</small><div class="shelf">${l.map(r=>`<span class="cchip" ${t&&r.short?'style="outline:2px solid var(--r)"':''}>${sw(r.colour)}${esc(r.colour)} <b>${fmt(r.q)}</b>${t?` <small class="${r.short?'low':'muted'}">${r.short?'short '+fmt(r.short):'✓'}</small>`:''}</span>`).join('')}</div></div>`).join('')}
+    ${[...Z.entries()].map(([z,l])=>`<div style="margin-top:6px"><b>${esc(z.replace(/x/g,'×'))}</b> <small class="muted">${fmt(l.reduce((a,r)=>a+r.q,0))} pcs</small><div class="shelf">${l.map(r=>`<span class="cchip" ${t&&r.short?'style="outline:2px solid var(--r)"':''}>${sw(r.colour)}${esc(r.colour)} <b>${fmt(r.q)}</b>${t?` <small class="${r.short?'low':'muted'}">${r.short?'short '+fmt(r.short):'✓'}</small>`:''}</span>`).join('')}</div></div>`).join('')}
     ${!t?'<div class="muted">Choose the bag type and category to check stock.</div>':sh?`<div class="low" style="margin-top:6px">⚠ ${fmt(sh)} pcs not in stock in the app.</div>`:'<div style="color:var(--g);margin-top:6px">✓ All in stock</div>'}`;}
 /* roll picker for owner production: tap width → colour → roll (no long dropdown) */
 let RP={};
@@ -526,6 +529,7 @@ function vDash(){
   const rolls=[...rollsG.values()].sort((a,b)=>srt(a,b,['sup','width','gsm','colour']));
   const allBags=all.filter(b=>b.it.g==='FG'&&pass(b,0)).sort((a,b)=>srt(a,b,['t','size','colour','gsm','sup','grade']));
   const bags=allBags.filter(b=>b.it.stage!=='Printed'), printed=allBags.filter(b=>b.it.stage==='Printed');
+  const bopp=all.filter(b=>b.it.g==='RAW'&&b.it.t==='BOPP Laminated Bags'&&b.q>0&&pass(b,0)).sort((a,b)=>srt(a,b,['size','colour']));
   const sups=[...new Set([...st.suppliers,...all.map(b=>b.it.sup).filter(Boolean)])];
   const sel=(k,l,arr)=>`<div><label>${l}</label><select onchange="DF.${k}=this.value;render()">${opt(arr.map(String),DF[k],'All')}</select></div>`;
   const tot=(a,f)=>a.reduce((s,b)=>s+(b[f]||0),0), d=v=>v?esc(v):'<span class="muted">—</span>';
@@ -590,6 +594,7 @@ function vDash(){
       <td>${b.it.grade?`<span class="pill">${dot(gradeC(b.it.grade))}${esc(b.it.grade)}</span>`:d()}</td><td>${d(b.it.variant)}</td><td>${b.it.stage==='Printed'?'<span class="tag p">Printed</span>':d(b.it.stage)}</td><td class="n ${b.q<0?'low':''}"><b>${fmt(b.q)}</b></td></tr>`).join('')||'<tr><td colspan="9" class="muted">No bags match.</td></tr>'}
     ${bags.length?`<tr class="tot"><td colspan="8">Total</td><td class="n">${fmt(bagTot)}</td></tr>`:''}
   </table></div></details></div>
+  ${bopp.length?`<div class="card cc" style="--a:#e0218a"><h2>🛍 BOPP laminated box bags <span class="muted">· ${fmt(tot(bopp,'q'))} pcs</span></h2>${bagShelf(bopp)}</div>`:''}
   ${printed.length?`<div class="card cc" style="--a:#9b51e0"><h2>🖨 Printed bags (for jobs) <span class="muted">· ${fmt(tot(printed,'q'))} pcs</span></h2>${printedShelf(printed)}</div>`:''}
   ${bags.length?`<div class="card cc" style="--a:#f47230"><h2>Bags — Size × Colour (pcs)</h2><div class="tw"><table class="ct">
     <tr><th>Size</th>${cols.map(c=>`<th class="n">${esc(c)}</th>`).join('')}<th class="n">Total</th></tr>
@@ -751,7 +756,7 @@ const FORMS = {
       toast('Dispatch saved'); go('home');
     }},
   sale:{title:'🧾 Sale slip', sub:'Many sizes & colours in one sale — type it like your notebook', cls:'o',
-    html(){const st=S.settings,types=FG_TYPES.flatMap(f=>f.cats?[{v:f.t+'|'+CAT1,l:f.t+' — Cat 1'},{v:f.t+'|'+CAT2,l:f.t+' — Cat 2'}]:[{v:f.t+'|',l:f.t}]);
+    html(){const st=S.settings,types=[...FG_TYPES.flatMap(f=>f.cats?[{v:f.t+'|'+CAT1,l:f.t+' — Cat 1'},{v:f.t+'|'+CAT2,l:f.t+' — Cat 2'}]:[{v:f.t+'|',l:f.t}]),{v:'BOPP Laminated Bags|',l:'BOPP Laminated Box Bags'}];
       return `${dateField()}<label>Party (internal only)</label><input id="sparty" placeholder="e.g. party name, city">
       <div class="row"><div><label>Bag type</label><select id="stype" onchange="slipPrev()">${opt(types,'','— choose —')}</select></div>
       <div><label>Category</label><select id="sgrade" onchange="slipPrev()">${opt(st.grades,'','— choose —')}</select></div>
@@ -766,15 +771,15 @@ const FORMS = {
       <label>Note (vehicle, bill no.)</label><input id="snote">`;},
     save(){
       const P=slipParse(val('slip')), [t,cat]=val('stype').split('|');
-      if(!t) return err('Choose the bag type.'); if(!val('sgrade')) return err('Choose the category (Waste or Virgin).'); if(!P.items.length) return err('Type the slip lines.'); if(P.bad.length) return err('Not understood: '+P.bad.join(', '));
+      if(!t) return err('Choose the bag type.'); if(!val('sgrade')&&!isBopp(t)) return err('Choose the category (Waste or Virgin).'); if(!P.items.length) return err('Type the slip lines.'); if(P.bad.length) return err('Not understood: '+P.bad.join(', '));
       const A=slipAlloc(P,t,cat,val('sgrade'),val('svariant')), short=A.rows.filter(r=>r.short>0);
       if(short.length&&!$('#sopen').checked) return err('Not enough stock: '+short.map(r=>`${r.size} ${r.colour} short ${fmt(r.short)}`).join(', ')+'. Tick the box above if these bags were made before the app.');
       const date=val('date')||today(), party=val('sparty');
       if(short.length){const g=val('sgrade'),v=val('svariant');
-        addTxn('Opening',short.map(r=>({it:{g:'FG',t,...(cat?{cat}:{}),size:r.size,colour:r.colour,...(g?{grade:g}:{}),...(v?{variant:v}:{}),stage:'Plain'},q:r.short})),{date,note:'Added at sale (made before the app)'+(party?' — '+party:'')});}
+        addTxn('Opening',short.map(r=>({it:slipItem(t,cat,r.size,r.colour,g,v),q:r.short})),{date,note:'Added at sale (made before the app)'+(party?' — '+party:'')});}
       const B=balances(), lines=[];
       A.rows.forEach(r=>{let need=r.q; for(const k of r.keys){const b=B.get(k); if(!b||need<=0) continue; const take=Math.min(need,b.q); if(take>0){lines.push({it:b.it,q:-take});need-=take;}}
-        if(need>0){const it={g:'FG',t,...(cat?{cat}:{}),size:r.size,colour:r.colour,...(val('sgrade')?{grade:val('sgrade')}:{}),...(val('svariant')?{variant:val('svariant')}:{}),stage:'Plain'};lines.push({it,q:-need});}});
+        if(need>0){lines.push({it:slipItem(t,cat,r.size,r.colour,val('sgrade'),val('svariant')),q:-need});}});
       addTxn('Dispatch',lines,{date,party,note:val('snote'),bundles:P.bundles,slip:val('slip')});
       toast(`Sale saved: ${fmt(P.total)} pcs, ${P.bundles} bundles`); go('home');
     }},
@@ -782,7 +787,7 @@ const FORMS = {
     html(){const J=pdJobs();if(!J.length)return '<div class="muted">No printed bags in stock.</div>';if(!J.includes(PDJ))PDJ=J[0];
       return `${dateField()}<label>Printed job</label><select id="pdjob" onchange="PDJ=this.value;render()">${opt(J,PDJ)}</select>
       <div class="muted" style="font-size:13px;margin:6px 0">All printed bags of this job are filled in. Change a number if only part is going today.</div>
-      <div id="pdrows">${pdList(PDJ).map((b,i)=>`<label class="mrow">${sw(b.it.colour)}<b>${esc((b.it.size||'?').replace('x','×'))} ${esc(b.it.colour||'—')}</b><small class="muted">${esc(b.it.t.replace(' Bags',''))} · ${fmt(b.q)} in stock</small><input id="pd${i}" type="number" inputmode="numeric" value="${b.q}" oninput="pdSum()"></label>`).join('')}</div>
+      <div id="pdrows">${pdList(PDJ).map((b,i)=>`<label class="mrow">${sw(b.it.colour)}<b>${esc((b.it.size||'?').replace(/x/g,'×'))} ${esc(b.it.colour||'—')}</b><small class="muted">${esc(b.it.t.replace(' Bags',''))} · ${fmt(b.q)} in stock</small><input id="pd${i}" type="number" inputmode="numeric" value="${b.q}" oninput="pdSum()"></label>`).join('')}</div>
       <div class="mixsum" id="pdsum"></div>
       <div class="row"><div><label>Party (if different from job)</label><input id="pdparty" placeholder="${esc(PDJ)}"></div><div><label>Bundles (optional)</label><input id="pdbun" type="number" inputmode="numeric"></div></div>
       <label>Note (vehicle, bill no.)</label><input id="pdnote">`;},
@@ -859,12 +864,12 @@ function vSales(){
   const tot=tx.reduce((a,t)=>a+pcs(t),0), bun=tx.reduce((a,t)=>a+(t.bundles||0),0);
   const Z=new Map();tx.forEach(t=>fgL(t).forEach(l=>{const z=l.it.size||'—';if(!Z.has(z))Z.set(z,new Map());const m=Z.get(z),c=l.it.colour||'—';m.set(c,(m.get(c)||0)-l.q);}));
   const sizeBlocks=[...Z.entries()].sort((a,b)=>b[0].localeCompare(a[0],undefined,{numeric:true})).map(([z,m])=>{const n=[...m.values()].reduce((a,b)=>a+b,0);
-    return `<div class="wblock"><div class="wh"><span class="ww">${esc(z.replace('x','×'))}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div><div class="shelf">${[...m.entries()].sort((a,b)=>b[1]-a[1]).map(([c,q])=>`<span class="cchip">${sw(c)}${esc(c)} <b>${fmt(q)}</b></span>`).join('')}</div></div>`;}).join('');
+    return `<div class="wblock"><div class="wh"><span class="ww">${esc(z.replace(/x/g,'×'))}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div><div class="shelf">${[...m.entries()].sort((a,b)=>b[1]-a[1]).map(([c,q])=>`<span class="cchip">${sw(c)}${esc(c)} <b>${fmt(q)}</b></span>`).join('')}</div></div>`;}).join('');
   const per=[['today','Today'],['week','7 days'],['month','This month'],['all','All']];
   const list=tx.map(t=>{const L=fgL(t),z=new Map();L.forEach(l=>{const k=l.it.size||'—';if(!z.has(k))z.set(k,[]);z.get(k).push(l);});
     const other=t.lines.filter(l=>l.q<0&&l.it.g!=='FG');const first=L[0]?.it;
     return `<details class="sale"><summary><div class="srow2"><div><b>${esc(t.party||'— no party —')}</b><div class="rs">${esc(t.date)}${first?' · '+esc(first.t.replace(' Bags',''))+(first.grade?' · '+esc(first.grade):''):''}${t.bundles?' · '+t.bundles+' bundles':''}</div></div><div class="rv"><b>${fmt(pcs(t))}</b><small>pcs</small></div></div></summary>
-      ${[...z.entries()].map(([k,l])=>`<div style="margin:6px 0"><b>${esc(k.replace('x','×'))}</b> <div class="shelf" style="display:inline-flex">${l.map(x=>`<span class="cchip">${sw(x.it.colour)}${esc(x.it.colour||'—')} <b>${fmt(-x.q)}</b>${x.it.stage==='Printed'?' 🖨':''}</span>`).join('')}</div></div>`).join('')}
+      ${[...z.entries()].map(([k,l])=>`<div style="margin:6px 0"><b>${esc(k.replace(/x/g,'×'))}</b> <div class="shelf" style="display:inline-flex">${l.map(x=>`<span class="cchip">${sw(x.it.colour)}${esc(x.it.colour||'—')} <b>${fmt(-x.q)}</b>${x.it.stage==='Printed'?' 🖨':''}</span>`).join('')}</div></div>`).join('')}
       ${other.map(l=>`<div class="muted">${fmt(-l.q,2)} ${unit(l.it)} ${esc(label(l.it))}</div>`).join('')}
       ${t.note?`<div class="muted">${esc(t.note)}</div>`:''}${t.slip?`<pre class="slipraw">${esc(t.slip)}</pre>`:''}
       <div class="muted" style="font-size:12px">To delete or fix this sale, use History.</div></details>`;}).join('');
@@ -897,6 +902,8 @@ function vSet(){
     <label>GSM</label><input id="s_gsms" value="${list('gsms')}">
     <label>Colours (colour chart, for normal bags & rolls)</label><input id="s_colours" value="${list('colours')}">
     <label>Waste bag colours (C Category)</label><input id="s_wcol" value="${list('wasteColours')}">
+    <label>BOPP box bag sizes (W x H x gusset)</label><input id="s_bsz" value="${list('boppSizes')}">
+    <label>BOPP box bag colours / designs</label><input id="s_bcol" value="${list('boppColours')}">
     <label>Variants</label><input id="s_variants" value="${list('variants')}">
     <label>Bag categories</label><input id="s_grades" value="${list('grades')}">
     <label>Supplier quality (Supplier=Quality, comma separated)</label><input id="s_supq" value="${esc(Object.entries(st.supQ).map(([k,v])=>k+'='+v).join(', '))}">
@@ -942,7 +949,7 @@ function vSet(){
     <div class="btnbar"><button class="btn red" onclick="resetAll(this)">Reset to opening stock</button></div></div>`;
 }
 const splitList=(s,n)=>s.split(',').map(x=>x.trim()).filter(Boolean).map(x=>n?+x:x);
-function saveLists(){const st=S.settings;st.suppliers=splitList(val('s_suppliers'));st.gsms=splitList(val('s_gsms'),1).filter(x=>x>0);st.colours=splitList(val('s_colours'));st.wasteColours=splitList(val('s_wcol'));st.variants=splitList(val('s_variants'));st.wastage=num('s_wastage');st.grades=splitList(val('s_grades'));st.rollLen=num('s_rolllen')||1200;st.supQ={};splitList(val('s_supq')).forEach(x=>{const [k,v]=x.split('=').map(y=>y.trim());if(k&&v)st.supQ[k]=v;});st.qualities=[...new Set(Object.values(st.supQ))];save();toast('Lists saved');render();}
+function saveLists(){const st=S.settings;st.suppliers=splitList(val('s_suppliers'));st.gsms=splitList(val('s_gsms'),1).filter(x=>x>0);st.colours=splitList(val('s_colours'));st.wasteColours=splitList(val('s_wcol'));st.boppSizes=splitList(val('s_bsz'));st.boppColours=splitList(val('s_bcol'));st.variants=splitList(val('s_variants'));st.wastage=num('s_wastage');st.grades=splitList(val('s_grades'));st.rollLen=num('s_rolllen')||1200;st.supQ={};splitList(val('s_supq')).forEach(x=>{const [k,v]=x.split('=').map(y=>y.trim());if(k&&v)st.supQ[k]=v;});st.qualities=[...new Set(Object.values(st.supQ))];save();toast('Lists saved');render();}
 function addSize(){const w=num('nw'),h=num('nh'),g=num('ng');if(!w||!h)return toast('Enter W and H');const n=g?`${w}x${h}x${g}`:`${w}x${h}`;if(S.settings.sizes.some(s=>s.n===n))return toast('Size exists');S.settings.sizes.push({n,w,h,g});save();render();}
 function buildWeights(){const w=$('#wWrap');if(!w)return;const n=Math.min(60,Math.max(0,Math.round(num('rolls'))));const isFab=val('putype')==='RAW|Nonwoven Fabric Rolls';
   if(!isFab||!n){w.innerHTML='';return;}const old=[...Array(n)].map((_,i)=>($('#rw_'+i)||{}).value||'');
@@ -1107,7 +1114,7 @@ function fMachine(){
     const rules=st.rules.filter(r=>r.w===fb.it.width);
     if(new Set(rules.map(r=>r.size)).size===1){d.size=rules[0].size;d.autoSize=1;SF.step++;return vStaff();}
     const sizes=rules.length?[...new Set(rules.map(r=>r.size))]:st.sizes.map(s=>s.n);
-    return tiles(sizes.map(z=>tile(big(z.replace('x','×')),`sNext({size:'${z}',sizePicked:1})`)),'nums');
+    return tiles(sizes.map(z=>tile(big(z.replace(/x/g,'×')),`sNext({size:'${z}',sizePicked:1})`)),'nums');
   }
   if(SF.step===4){
     const opts=[[1,pieSVG(1)],[.75,pieSVG(.75)],[.5,pieSVG(.5)],[.25,pieSVG(.25)],[2,pieSVG(1)+pieSVG(1)],[3,pieSVG(1)+pieSVG(1)+pieSVG(1)]].filter(([f])=>!fb.r||f<=fb.r+0.001);
@@ -1120,7 +1127,7 @@ function fMachine(){
     if(d.pcs) pcs=+d.pcs;
     d._calc={m,kg,pcs};
     return `<div class="conf">${rollSVG(sw0(fb.it.colour))}${arrow}${bagSVG(d.t,sw0(fb.it.colour))}</div>
-      <div class="conf2">${big(d.size.replace('x','×'))} ${swBig(fb.it.colour)}</div>
+      <div class="conf2">${big(d.size.replace(/x/g,'×'))} ${swBig(fb.it.colour)}</div>
       <div class="bigcount">${pcs?fmt(pcs):'?'}</div>${pcs?'':'<div class="ptitle">✎ ⬇</div>'}
       <div class="cbtns"><button class="edit" onclick="SF.step=6;SF.d.pcs='';render()">✎</button><button class="okbig" ${pcs>0?'':'disabled'} onclick="saveMachine()">✓</button></div>`;
   }
@@ -1147,14 +1154,14 @@ function fOut(){
   }
   if(SF.step===2){
     const list=fg.filter(b=>b.it.t===d.t);
-    return tiles(list.map(b=>tile(`${gradeBar(b.it.grade)}<div class="rc">${bagSVG(b.it.t,sw0(b.it.colour))}<div>${big((b.it.size||'?').replace('x','×'))}<div class="sub">${swBig(b.it.colour)}${b.it.stage==='Printed'?printSVG():''}</div><div class="sub qty">${fmt(b.q)}</div></div></div>`,`sNext({k:'${esc(key(b.it))}'})`)),'cards');
+    return tiles(list.map(b=>tile(`${gradeBar(b.it.grade)}<div class="rc">${bagSVG(b.it.t,sw0(b.it.colour))}<div>${big((b.it.size||'?').replace(/x/g,'×'))}<div class="sub">${swBig(b.it.colour)}${b.it.stage==='Printed'?printSVG():''}</div><div class="sub qty">${fmt(b.q)}</div></div></div>`,`sNext({k:'${esc(key(b.it))}'})`)),'cards');
   }
   const b=balances().get(d.k); if(!b){SF=null;return vStaff();}
   if(SF.step===3) return `<div class="conf">${bagSVG(b.it.t,sw0(b.it.colour))}${arrow}${truckSVG()}</div>`+pad('q','',`<small class="muted">/ ${fmt(b.q)}</small>`);
   if(SF.step===4){
     const q=Math.round(+d.q);
     if(q>b.q){SF.step=3;SF.d.q='';toast('⚠ '+fmt(b.q));return vStaff();}
-    return `<div class="conf">${bagSVG(b.it.t,sw0(b.it.colour))}${arrow}${truckSVG()}</div><div class="conf2">${big((b.it.size||'').replace('x','×'))} ${swBig(b.it.colour)}</div>
+    return `<div class="conf">${bagSVG(b.it.t,sw0(b.it.colour))}${arrow}${truckSVG()}</div><div class="conf2">${big((b.it.size||'').replace(/x/g,'×'))} ${swBig(b.it.colour)}</div>
       <div class="bigcount minus">−${fmt(q)}</div><div class="cbtns"><button class="okbig" onclick="staffSave('Dispatch',[{it:balances().get(SF.d.k).it,q:-${q}}]);done('−${fmt(q)}')">✓</button></div>`;
   }
 }
@@ -1193,7 +1200,7 @@ function fPrint(){
   const d=SF.d, G=printGroups(), jobs=S.settings.jobs||[];
   if(SF.step===1){
     if(!G.length) return `<div class="empty">${bagSVG('D-Cut')} ✕</div>`;
-    return tiles(G.map(g=>tile(`${gradeBar(g.it.grade)}<div class="rc">${bagSVG(g.it.t,sw0(g.list[0].it.colour))}<div>${big((g.it.size||'?').replace('x','×'))}<div class="sub">${g.list.map(b=>sw(b.it.colour)).join('')}</div><div class="sub qty">${fmt(g.q)}</div></div></div>`,`sNext({g:'${esc(g.k)}',m:{}})`)),'cards');
+    return tiles(G.map(g=>tile(`${gradeBar(g.it.grade)}<div class="rc">${bagSVG(g.it.t,sw0(g.list[0].it.colour))}<div>${big((g.it.size||'?').replace(/x/g,'×'))}<div class="sub">${g.list.map(b=>sw(b.it.colour)).join('')}</div><div class="sub qty">${fmt(g.q)}</div></div></div>`,`sNext({g:'${esc(g.k)}',m:{}})`)),'cards');
   }
   const g=G.find(x=>x.k===d.g); if(!g){SF=null;return vStaff();}
   d.m=d.m||{}; const picked=g.list.filter(b=>+d.m[key(b.it)]>0), tot=picked.reduce((a,b)=>a+ +d.m[key(b.it)],0);
@@ -1209,7 +1216,7 @@ function fPrint(){
     return `<div class="conf">${printSVG()}</div>`+tiles([...jobs.slice(0,12).map((j,i)=>tile(`<span class="jobt" style="background:${SERIES[i%SERIES.length]}">${esc(j)}</span>`,`sNext({job:${JSON.stringify(j).replace(/"/g,'&quot;')}})`)),tile(`<span class="jobt" style="background:#8a94a3;font-size:30px">❓</span>`,`sNext({job:''})`)],'jobs');
   }
   if(SF.step===4){
-    return `<div class="conf">${bagSVG(g.it.t,sw0(picked[0]?.it.colour))}${arrow}${printSVG()}</div><div class="conf2">${big((g.it.size||'').replace('x','×'))}</div>
+    return `<div class="conf">${bagSVG(g.it.t,sw0(picked[0]?.it.colour))}${arrow}${printSVG()}</div><div class="conf2">${big((g.it.size||'').replace(/x/g,'×'))}</div>
       <div class="shelf" style="justify-content:center">${picked.map(b=>`<span class="cchip" style="font-size:18px">${sw(b.it.colour)}<b>${fmt(+d.m[key(b.it)])}</b></span>`).join('')}</div>
       ${d.job?`<div class="conf2"><span class="jobt" style="background:#6a3fb5">${esc(d.job)}</span></div>`:(d.noJob?'':`<div class="conf2"><span class="jobt" style="background:#8a94a3">❓</span></div>`)}
       <div class="bigcount">${fmt(tot)}</div><div class="cbtns"><button class="okbig" onclick="pSave()">✓</button></div>`;
@@ -1236,7 +1243,7 @@ function findDupRoll(it,w,rid){
   return null;
 }
 const normKey=c=>String(c||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-const COLOUR_ALIAS={ly:'L Yellow',gy:'G Yellow',rg:'R Green',mb:'M Blue',rb:'R Blue',medicalblue:'M Blue',medblue:'M Blue',golden:'G Yellow',rama:'R Green',wh:'White',wt:'White',blk:'Black',iv:'Ivory',royalblue:'R Blue',rblue:'R Blue',lemonyellow:'L Yellow',lemon:'L Yellow',lyellow:'L Yellow',goldenyellow:'G Yellow',gyellow:'G Yellow',ramagreen:'R Green',rgreen:'R Green',skyblue:'M Blue',mblue:'M Blue',gray:'Grey',offwhite:'Ivory',cream:'Ivory'};
+const COLOUR_ALIAS={krim:'Cream',krimcolour:'Cream',creamcolour:'Cream',krimcolor:'Cream',parrotgreen:'P Green',parrot:'P Green',bottle:'Bottle Green',maroon:'M Red',magenta:'M Pink',ly:'L Yellow',gy:'G Yellow',rg:'R Green',mb:'M Blue',rb:'R Blue',medicalblue:'M Blue',medblue:'M Blue',golden:'G Yellow',rama:'R Green',wh:'White',wt:'White',blk:'Black',iv:'Ivory',royalblue:'R Blue',rblue:'R Blue',lemonyellow:'L Yellow',lemon:'L Yellow',lyellow:'L Yellow',goldenyellow:'G Yellow',gyellow:'G Yellow',ramagreen:'R Green',rgreen:'R Green',skyblue:'M Blue',mblue:'M Blue',gray:'Grey',offwhite:'Ivory',cream:'Ivory'};
 function normColour(c){const k=normKey(c);if(!k)return '';const all=[...S.settings.colours,...(S.settings.wasteColours||[])];
   return all.find(x=>normKey(x)===k)||COLOUR_ALIAS[k]||String(c).trim().replace(/\./g,' ').replace(/\s+/g,' ').replace(/\b\w/g,m=>m.toUpperCase());}
 function normSup(s){const k=String(s||'').toUpperCase();return S.settings.suppliers.find(x=>k.includes(x.toUpperCase()))||'';}
