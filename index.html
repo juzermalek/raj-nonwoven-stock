@@ -204,7 +204,6 @@ try{ S = JSON.parse(localStorage.getItem(LS)) || defState(); }catch(e){ S = defS
     S.txns.forEach(t=>t.lines.forEach(l=>{ if(raw(l.it)&&m[key(l.it)]) l.it={...l.it,sup:m[key(l.it)]}; }));
     S.v3=1;
   }
-  if(!S.settings.boppSizes){S.settings.boppSizes=['7x9x3','10x12x4','12.5x14x4','15x12x4','17x14x5'];S.settings.boppColours=['White','Black','Grey','Ivory','Cream','Silver','Golden Printed','Rangoli Brown','Wine','Bottle Green','P Green','L Yellow','Orange','Red','M Red','R Blue','M Pink'];}
   if(!S.v4){ // colour chart (Dec 2026): normal bags use chart colours, waste bags use Mix
     const chart=['White','Black','Grey','Ivory','Beige','L Yellow','G Yellow','Orange','Red','Pink','M Blue','R Green'], st=S.settings;
     st.colours=[...chart,...st.colours.filter(c=>!chart.includes(c)&&c!=='Mix')];
@@ -212,6 +211,8 @@ try{ S = JSON.parse(localStorage.getItem(LS)) || defState(); }catch(e){ S = defS
   }
   if(op&&!op.v2){ op.lines.forEach(l=>{ if(l.it.g==='FG'&&!l.it.grade) l.it.grade=WASTE; }); op.note='Opening stock from stock sheet (21 Dec 2026) — C Category waste stock'; op.v2=1; }
 })();
+const BOPP_SIZES=['7x9x3','10x12x4','12.5x14x4','15x12x4','17x14x5'],BOPP_COLS=['White','Black','Grey','Ivory','Cream','Silver','Golden Printed','Rangoli Brown','Wine','Bottle Green','P Green','L Yellow','Orange','Red','M Red','R Blue','M Pink'];
+const bSizes=()=>S.settings.boppSizes||BOPP_SIZES, bCols=()=>S.settings.boppColours||BOPP_COLS;
 const colourList=g=>g===WASTE?[...S.settings.wasteColours,...S.settings.colours]:S.settings.colours;
 function setColours(id,g,keep){const el=$('#'+id);if(!el)return;const cur=keep??el.value;el.innerHTML=opt(colourList(g),g===WASTE&&!keep?S.settings.wasteColours[0]:cur);}
 function save(noQueue){
@@ -293,8 +294,8 @@ function ibFields(p){
     if(rt.note) h+=`<div class="muted" style="margin-top:6px">${esc(rt.note)}</div>`;
     h+='<div class="row">';
     if(rt.gsm) h+=`<div><label>GSM</label><select id="${p}gsm">${opt(st.gsms,'','— choose —')}</select></div>`;
-    if(rt.colour) h+=`<div><label>Colour</label><select id="${p}colour">${opt(rt.bopp?(st.boppColours||[]):st.colours,'','— choose —')}</select></div>`;
-    if(rt.size) h+=`<div><label>Size</label><select id="${p}size">${opt(rt.bopp?(st.boppSizes||[]):st.sizes.map(s=>s.n),'','— choose —')}</select></div>`;
+    if(rt.colour) h+=`<div><label>Colour</label><select id="${p}colour">${opt(rt.bopp?bCols():st.colours,'','— choose —')}</select></div>`;
+    if(rt.size) h+=`<div><label>Size</label><select id="${p}size">${opt(rt.bopp?bSizes():st.sizes.map(s=>s.n),'','— choose —')}</select></div>`;
     if(rt.width) h+=`<div><label>Roll width (inch)</label><select id="${p}width">${opt(st.rules.filter((r,i,a)=>a.findIndex(x=>x.w===r.w)===i).map(r=>({v:r.w,l:r.w+'" → '+[...new Set(st.rules.filter(x=>x.w===r.w).map(x=>x.size))].join(' / ')})),'','— choose —')}</select></div>`;
     if(rt.roll&&!$('#sup')) h+=`<div><label>Company</label><select id="${p}sup">${opt(st.suppliers,'','— not known —')}</select></div>`;
     if(rt.quality) h+=`<div><label>Quality</label><select id="${p}quality">${opt(st.qualities,st.supQ[val('sup')]||'')}</select></div>`;
@@ -471,7 +472,7 @@ function slipParse(txt){const items=[],bad=[];let bundles=0;
     if(words.length&&words.some(w=>slipColour([w]))) bad.push(words.join(' ')+' (no qty)');
     if(got) bundles++;});
   return {items,bad,bundles,total:items.reduce((a,x)=>a+x.q,0)};}
-function slipColour(words){const all=[...S.settings.colours,...(S.settings.wasteColours||[]),...(S.settings.boppColours||[])];
+function slipColour(words){const all=[...S.settings.colours,...(S.settings.wasteColours||[]),...bCols()];
   for(let n=Math.min(3,words.length);n>=1;n--){const k=normKey(words.slice(-n).join(''));if(!k)continue;
     const hit=all.find(x=>normKey(x)===k)||(COLOUR_ALIAS[k]&&all.includes(COLOUR_ALIAS[k])?COLOUR_ALIAS[k]:'');if(hit)return hit;}
   return '';}
@@ -902,8 +903,8 @@ function vSet(){
     <label>GSM</label><input id="s_gsms" value="${list('gsms')}">
     <label>Colours (colour chart, for normal bags & rolls)</label><input id="s_colours" value="${list('colours')}">
     <label>Waste bag colours (C Category)</label><input id="s_wcol" value="${list('wasteColours')}">
-    <label>BOPP box bag sizes (W x H x gusset)</label><input id="s_bsz" value="${list('boppSizes')}">
-    <label>BOPP box bag colours / designs</label><input id="s_bcol" value="${list('boppColours')}">
+    <label>BOPP box bag sizes (W x H x gusset)</label><input id="s_bsz" value="${esc(bSizes().join(', '))}">
+    <label>BOPP box bag colours / designs</label><input id="s_bcol" value="${esc(bCols().join(', '))}">
     <label>Variants</label><input id="s_variants" value="${list('variants')}">
     <label>Bag categories</label><input id="s_grades" value="${list('grades')}">
     <label>Supplier quality (Supplier=Quality, comma separated)</label><input id="s_supq" value="${esc(Object.entries(st.supQ).map(([k,v])=>k+'='+v).join(', '))}">
