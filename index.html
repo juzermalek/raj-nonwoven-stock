@@ -942,7 +942,7 @@ function vSet(){
     <div class="btnbar"><button class="btn" onclick="saveSync()">Connect & sync now</button></div>
     <label style="display:flex;gap:8px;align-items:center;font-weight:400;color:var(--t);margin-top:10px"><input type="checkbox" style="width:auto" ${st.scanOn?'checked':''} onchange="S.settings.scanOn=this.checked;save();sync();toast(this.checked?'📷 scan ON':'📷 scan OFF')"> Also show 📷 scan tile in Staff mode (rolls arriving)</label>
     <details style="margin-top:10px"><summary>Apps Script code (copy into the Google Sheet)</summary><textarea readonly style="min-height:200px">${esc(GS_CODE)}</textarea></details></div>
-  <div class="card"><h2>Backup</h2><div class="muted">Data is stored in this browser only. Copy the backup regularly.</div>
+  <div class="card"><h2>Backup</h2><div class="muted">Your data lives in your Google Sheet (synced). This phone keeps a copy too. Download a backup file once a month as extra safety.</div>
     <div class="btnbar"><button class="btn sec" onclick="$('#bk').value=JSON.stringify(S);$('#bk').select();toast('Backup text ready — copy it')">Show backup</button>
     <button class="btn sec" onclick="dl('raj-stock-backup-'+today()+'.json',JSON.stringify(S),'application/json')">Download backup</button>
     <button class="btn sec" onclick="restore()">Restore from text</button></div>
