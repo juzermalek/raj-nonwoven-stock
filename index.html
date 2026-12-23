@@ -88,6 +88,7 @@ details.full summary{color:var(--b);font-weight:600;font-size:13px;padding:6px 0
 .rqline{border-top:1px solid #f1d3b5;padding:6px 0}.rqline .rqi{display:inline-block}.rqa{float:right;display:flex;gap:4px}.rqbox{clear:both;margin-top:6px}
 .miss{border:2px solid #e03131!important;background:#fff5f5!important}.omiss{color:#c92a2a;background:#fff5f5;border-radius:8px;padding:6px 8px;font-size:13px;margin:6px 0;font-weight:600}.ook{color:#1a7f37;background:#ebfbee;border-radius:8px;padding:6px 8px;font-weight:600;margin:6px 0}
 .oitem{border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:10px}.oih{display:flex;align-items:center;gap:6px}.oih .ok{color:#1a7f37}.oil{padding:4px 0;border-bottom:1px dashed var(--line)}
+.agchip{font-size:12px;background:#e3fafc;color:#0b7285;border-radius:10px;padding:2px 8px;font-weight:700;white-space:nowrap}
 .ocard.odone{background:#f8f9fa}.ocard.odone b{color:#495057}
 .ocard.olate{border-left:4px solid #e03131}.ostage{font-size:12px;font-weight:700;border-radius:12px;padding:4px 10px;color:#fff;background:#868e96;white-space:nowrap}.ostage.s0{background:#f2a600}.ostage.s1{background:#ee7fac}.ostage.s2{background:#00b894}.ostage.s3{background:#9b51e0}.ostage.s4{background:#257de0}.ostage.s5{background:#f47230}.ostage.s6{background:#1a7f37}
 .obar{height:6px;background:var(--bg);border-radius:3px;margin-top:8px;overflow:hidden}.obar span{display:block;height:100%;background:linear-gradient(90deg,#00b894,#257de0)}
@@ -926,26 +927,34 @@ const ORDER_STAGES=['Order received','Confirmed (design & rate)','Plain bags rea
 const OTYPES=['D-Cut','W-Cut','Without D-Cut','Loop','Box','BOPP Box'];
 const OT2STOCK={'D-Cut':'D-Cut Bags','W-Cut':'W-Cut Bags','Without D-Cut':'Without D-Cut Bags','Loop':'Loop Bags','Box':'Box Bags','BOPP Box':'BOPP Laminated Bags'};
 const oStages=()=>S.settings.orderStages||ORDER_STAGES;
-let OV='active',OE=null,OX=null;
+let OV='active',OE=null,OX=null,OA='';
 function saveOrder(o){o.at=Date.now();const i=S.orders.findIndex(x=>x.id===o.id);if(i>=0)S.orders[i]=o;else S.orders.push(o);
   if(o.deleted)S.orders=S.orders.filter(x=>x.id!==o.id);
   queue('order',o.id+'-'+o.at,o,{text:'order '+(o.no||'')+' '+(o.customer||'')});save();sync();}
-function oMissing(o){const m=[];if(!String(o.customer||'').trim())m.push('customer name');if(!o.items.length)m.push('no items');
-  o.items.forEach((it,i)=>{const n=o.items.length>1?' (item '+(i+1)+')':'';if(!it.type)m.push('bag type'+n);if(!it.size)m.push('size'+n);if(!(+it.qty>0))m.push('quantity'+n);if(!it.bag)m.push('bag colour'+n);if(!String(it.print||'').trim())m.push('print colours'+n);});return m;}
+function oMissing(o){const m=[];if(o.agent!==undefined&&o.agent!==null&&o.mode==='agent'&&!String(o.agent||'').trim())m.push('agent name');if(o.mode!=='agent'&&!String(o.customer||'').trim())m.push('customer name');if(!o.items.length)m.push('no items');
+  o.items.forEach((it,i)=>{const n=o.items.length>1?' (item '+(i+1)+')':'';if(o.mode==='agent'&&!String(it.cust||o.customer||'').trim())m.push('customer'+n);if(!it.type)m.push('bag type'+n);if(!it.size)m.push('size'+n);if(!(+it.qty>0))m.push('quantity'+n);if(!it.bag)m.push('bag colour'+n);if(!String(it.print||'').trim())m.push('print colours'+n);});return m;}
 function oItemText(it){return `${it.size?esc(it.size.replace(/x/g,'×')):'<span class="low">size?</span>'} ${it.type?esc(it.type):'<span class="low">type?</span>'} ${it.bag?sw(it.bag)+esc(it.bag):'<span class="low">colour?</span>'} · <b>${+it.qty>0?fmt(+it.qty):'<span class="low">qty?</span>'}</b> · 🖨 ${it.print?esc(it.print):'<span class="low">print?</span>'}`;}
 function oStock(it){const t=OT2STOCK[it.type];if(!t||!it.size||!it.bag)return null;
   return posList(x=>String(x.t).startsWith(t)&&x.size===it.size&&x.colour===it.bag&&x.stage!=='Printed').reduce((a,b)=>a+b.q,0);}
+/* a line that names an end customer in an agent's message, e.g. "Party: Shree Traders" or "2) Ganesh Stores Indore" */
+function oCustLine(L){L=String(L).trim().replace(/^[\s(]*\d{1,2}\s*[).:-]\s*/,'');const m=L.match(/^(?:customer|cust|party|name|naam|client)\s*(?:no\.?\s*\d+)?\s*[:\-–=]\s*(.+)$/i);if(m)return m[1].trim().replace(/[*_]/g,'');
+  const t=L.replace(/^[\s(]*\d{1,2}\s*[).:-]\s*/,'').replace(/[*_~]/g,'').trim();
+  if(!t||/\d{3,}/.test(t.replace(/(?:\+?91[\s-]?)?[6-9]\d{4}\s?\d{5}/,''))||!/[A-Za-z\u0900-\u0AFF]{3}/.test(t))return '';
+  if(t.split(/\s+/).length>6)return '';
+  if(/\b(deliver|delivery|print|plain|colou?r|bag|thaili|urgent|rate|price|please|pls|send|bhej|jaldi|total|gsm|cut|handle|loop|box|ok|thanks|thank|hello|hi|bhai\s*$|sir|order)\b/i.test(t))return '';
+  return t.replace(/[:\-–]+$/,'').trim();}
 /* quick local reading (no internet needed); AI reading is better for mixed language */
-function oParseLocal(txt){const o={customer:'',phone:'',city:'',due:'',notes:'',items:[]};txt=String(txt||'');
-  const wa=txt.match(/^\s*\[[^\]]+\]\s*([^:\n]{2,40}):/m)||txt.match(/^\s*\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}[^-]*-\s*([^:\n]{2,40}):/m);if(wa)o.customer=wa[1].trim();
+function oParseLocal(txt,agentMode){const o={customer:'',agent:'',phone:'',city:'',due:'',notes:'',items:[]};txt=String(txt||'');let cur='';
+  const wa=txt.match(/^\s*\[[^\]]+\]\s*([^:\n]{2,40}):/m)||txt.match(/^\s*\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}[^-]*-\s*([^:\n]{2,40}):/m);if(wa){if(agentMode)o.agent=wa[1].trim();else o.customer=wa[1].trim();}
   const ph=txt.match(/(?:\+?91[\s-]?)?[6-9]\d{4}\s?\d{5}/);if(ph)o.phone=ph[0].replace(/\s/g,'');
   const allC=[...S.settings.colours,...(S.settings.wasteColours||[]),...bCols()];
   const colourAt=(words)=>{for(let n=Math.min(2,words.length);n>=1;n--){const w=words.slice(0,n).join('');const k=normKey(w);if(!k)continue;
     const hit=allC.find(x=>normKey(x)===k)||({safed:'White',safaid:'White',kala:'Black',kaala:'Black',lal:'Red',laal:'Red',peela:'L Yellow',pila:'L Yellow',hara:'R Green',neela:'R Blue',nila:'R Blue',golden:'G Yellow'})[k]||(COLOUR_ALIAS[k]&&allC.includes(COLOUR_ALIAS[k])?COLOUR_ALIAS[k]:'');if(hit)return [hit,n];}return null;};
   const typeOf=l=>/bopp|laminat/i.test(l)?'BOPP Box':/without\s*(d\s*-?\s*)?cut|bina\s*cut|no\s*cut/i.test(l)?'Without D-Cut':/\bd\s*-?\s*cut|dcut/i.test(l)?'D-Cut':/\bw\s*-?\s*cut|wcut|vest/i.test(l)?'W-Cut':/loop/i.test(l)?'Loop':/\bbox/i.test(l)?'Box':'';
-  const gType=typeOf(txt), gPrint=/\b(plain|no\s*print|without\s*print|blank|bina\s*print)\b/i.test(txt)?'Plain':'';
-  txt.split(/\n/).forEach(line=>{const L=line.replace(/^\s*\[[^\]]+\][^:]*:/,'');const sz=L.match(/(\d+(?:\.\d+)?)\s*[x×*X]\s*(\d+(?:\.\d+)?)(?:\s*[x×*X]\s*(\d+(?:\.\d+)?))?/);if(!sz)return;
-    const it={type:typeOf(L)||gType,size:sz[0].replace(/\s/g,'').replace(/[×*X]/g,'x'),qty:'',bag:'',print:'',gsm:'',note:''};
+  const lt0=new Set(txt.split(/\n/).map(typeOf).filter(Boolean)), gType=lt0.size===1?[...lt0][0]:'', gPrint=/\b(plain|no\s*print|without\s*print|blank|bina\s*print)\b/i.test(txt)?'Plain':'';
+  txt.split(/\n/).forEach(line=>{const L=line.replace(/^\s*\[[^\]]+\][^:]*:/,'');const sz=L.match(/(\d+(?:\.\d+)?)\s*[x×*X]\s*(\d+(?:\.\d+)?)(?:\s*[x×*X]\s*(\d+(?:\.\d+)?))?/);
+    if(!sz){if(agentMode){const c=oCustLine(L);if(c)cur=c;}return;}
+    const it={cust:cur,type:typeOf(L)||gType,size:sz[0].replace(/\s/g,'').replace(/[×*X]/g,'x'),qty:'',bag:'',print:'',gsm:'',note:''};
     const rest=L.replace(sz[0],' ');const q=rest.match(/(\d+(?:[.,]\d+)?)\s*(k|K|lakh|lac|pcs|pc|nos|piece|pieces|bags?)?\b/g)||[];
     for(const m of q){const mm=m.match(/(\d+(?:[.,]\d+)?)\s*(\w*)/);let v=parseFloat(mm[1].replace(',',mm[1].length>5?'':'.'));const u=(mm[2]||'').toLowerCase();
       if(/^k$/.test(u))v*=1000;else if(/lakh|lac/.test(u))v*=100000;else if(/gsm/.test(u))continue;
@@ -959,38 +968,45 @@ function oParseLocal(txt){const o={customer:'',phone:'',city:'',due:'',notes:'',
     o.items.push(it);});
   return o;}
 function oApply(p,ai){const o=OE;['customer','phone','city','due'].forEach(k=>{if(p[k]&&!String(o[k]||'').trim())o[k]=String(p[k]);});
+  if(o.mode==='agent'){const ag=p.agent||p.sender||'';if(ag&&!String(o.agent||'').trim())o.agent=String(ag).trim();if(ai&&p.customer&&!(p.items||[]).some(x=>x.customer))o.customer=o.customer||p.customer;}
   if(p.notes)o.notes=o.notes?o.notes:p.notes;
   const allC=[...S.settings.colours,...(S.settings.wasteColours||[]),...bCols()];const nc=c=>c?(normColour(c)||c):'';
-  o.items=(p.items||[]).map(x=>ai?{type:OTYPES.includes(x.type)?x.type:'',size:String(x.size||'').replace(/\s/g,'').replace(/[×*X]/g,'x'),qty:+x.qty||'',bag:nc(x.bagColour),
+  o.items=(p.items||[]).map(x=>ai?{cust:String(x.customer||'').trim(),type:OTYPES.includes(x.type)?x.type:'',size:String(x.size||'').replace(/\s/g,'').replace(/[×*X]/g,'x'),qty:+x.qty||'',bag:nc(x.bagColour),
       print:x.plain?'Plain':(x.printColours||[]).length?(x.printColours.map(nc).join(', ')+(x.printSides===2?' (both sides)':'')):'',gsm:+x.gsm||'',note:x.note||''}:x);
   if(!o.items.length)o.items=[{type:'',size:'',qty:'',bag:'',print:'',gsm:'',note:''}];}
-async function oAI(){const st=m=>{const e=$('#o_st');if(e)e.innerHTML=m;};oSync();
+async function oAI(){/* agent mode is sent so the AI splits customers */const st=m=>{const e=$('#o_st');if(e)e.innerHTML=m;};oSync();
   if(!String(OE.raw||'').trim())return st('<span class="low">Paste the message first.</span>');if(!SY.url)return st('<span class="low">Connect the Google Sheet first.</span>');
   st('⏳ Reading with AI… (5–20 sec)');
-  try{const r=await (await fetch(SY.url,{method:'POST',body:JSON.stringify({k:SY.k,action:'read',kind:'order',text:OE.raw})})).json();
+  try{const r=await (await fetch(SY.url,{method:'POST',body:JSON.stringify({k:SY.k,action:'read',kind:'order',text:(OE.mode==='agent'?'[This message is from an AGENT with orders for several customers]\n':'')+OE.raw})})).json();
     if(r.error)throw new Error(r.error);const res=r.result||{};if(!Array.isArray(res.items))throw new Error('The Google script is the old version — update it to read orders with AI. The quick reading still works.');
     oApply(res,1);render();const e=$('#o_st');if(e)e.innerHTML='✓ Read with AI — <b>check the red marks</b>.';}
   catch(e){st('<span class="low">AI could not read: '+esc(String(e.message||e).slice(0,160))+'</span>');}}
-function oLocal(){oSync();oApply(oParseLocal(OE.raw),0);render();const e=$('#o_st');if(e)e.innerHTML='✓ Quick reading done — check the red marks. For mixed Hindi/Gujarati use ✨ AI.';}
+function oLocal(){oSync();oApply(oParseLocal(OE.raw,OE.mode==='agent'),0);render();const e=$('#o_st');if(e)e.innerHTML='✓ Quick reading done — check the red marks. For mixed Hindi/Gujarati use ✨ AI.';}
 function oSync(){if(!OE)return;const g=id=>{const e=$('#'+id);return e?e.value:undefined;};
-  ['raw','customer','phone','city','due','notes'].forEach(k=>{const v=g('o_'+k);if(v!==undefined)OE[k]=v;});
-  OE.items.forEach((it,i)=>['type','size','qty','bag','print','gsm','note'].forEach(k=>{const v=g(`oi_${k}_${i}`);if(v!==undefined)it[k]=k==='qty'?(v===''?'':+v):v;}));}
+  ['raw','customer','agent','phone','city','due','notes'].forEach(k=>{const v=g('o_'+k);if(v!==undefined)OE[k]=v;});
+  OE.items.forEach((it,i)=>['cust','type','size','qty','bag','print','gsm','note'].forEach(k=>{const v=g(`oi_${k}_${i}`);if(v!==undefined)it[k]=k==='qty'?(v===''?'':+v):v;}));}
 function oMark(el){el.classList.toggle('miss',!String(el.value).trim()||(el.type==='number'&&!(+el.value>0)));oSync();const e=$('#o_miss');if(e)e.innerHTML=oMissHtml(OE);}
-function oMissHtml(o){const m=oMissing(o);return m.length?`<div class="omiss">⚠ Missing: ${m.map(esc).join(' · ')}</div>`:'<div class="ook">✓ Order complete</div>';}
-function oNew(){OE={id:uid(),no:Math.max(0,...S.orders.map(o=>+o.no||0))+1,created:today(),customer:'',phone:'',city:'',due:'',notes:'',raw:'',items:[],stage:0,hist:[{s:0,d:today()}]};render();window.scrollTo(0,0);}
+function oMissHtml(o){const m=oMissing(o);const sp=o.mode==='agent'?oGroups(o):[];const pv=sp.length?`<div class="muted" style="font-size:13px;margin:4px 0">Will save <b>${sp.length} order${sp.length>1?'s':''}</b>: ${sp.map(g=>esc(g[0]||'?')+' ('+g[1].length+')').join(' · ')}</div>`:'';return pv+(m.length?`<div class="omiss">⚠ Missing: ${m.map(esc).join(' · ')}</div>`:'<div class="ook">✓ Order complete</div>');}
+function oGroups(o){const G=new Map();o.items.forEach(it=>{const c=String(it.cust||o.customer||'').trim();if(!G.has(c))G.set(c,[]);G.get(c).push(it);});return [...G.entries()];}
+function oNew(mode){OE={mode:mode||'direct',agent:'',id:uid(),no:Math.max(0,...S.orders.map(o=>+o.no||0))+1,created:today(),customer:'',phone:'',city:'',due:'',notes:'',raw:'',items:[],stage:0,hist:[{s:0,d:today()}]};render();window.scrollTo(0,0);}
 function oEditor(){const o=OE,st=S.settings,sizes=[...new Set([...st.sizes.map(s=>s.n),...bSizes()])],cols=[...new Set([...st.colours,...(st.wasteColours||[]),...bCols()])];
   const req=(v,num)=>num?(+v>0?'':'miss'):(String(v||'').trim()?'':'miss');
   return `<button class="back" onclick="OE=null;render()">‹ Orders</button><div class="card"><h2>${S.orders.some(x=>x.id===o.id)?'✏ Edit':'➕ New'} order #${o.no}</h2>
    <label>1 · Paste the WhatsApp message</label><textarea id="o_raw" rows="6" placeholder="Long-press the customer's message in WhatsApp → Copy → paste here" onpaste="setTimeout(oLocal,50)">${esc(o.raw||'')}</textarea>
    <div class="qsb"><button class="btn sec" onclick="oLocal()">🔍 Quick read</button><button class="btn" style="background:#6a3fb5" onclick="oAI()">✨ Read with AI</button></div><div id="o_st" class="muted" style="margin-top:4px"></div></div>
   <div class="card"><h2>2 · Check the order</h2><div id="o_miss">${oMissHtml(o)}</div>
-   <div class="row"><div><label>Customer *</label><input id="o_customer" class="${req(o.customer)}" value="${esc(o.customer||'')}" oninput="oMark(this)"></div>
+   <div class="chips"><button class="chip ${o.mode!=='agent'?'on':''}" onclick="oSync();OE.mode='direct';render()">👤 Direct customer</button><button class="chip ${o.mode==='agent'?'on':''}" onclick="oSync();OE.mode='agent';render()">🤝 From agent (many customers)</button></div>
+   ${o.mode==='agent'?`<div class="row"><div><label>Agent name *</label><input id="o_agent" list="o_agl" class="${req(o.agent)}" value="${esc(o.agent||'')}" oninput="oMark(this)" autocomplete="off"><datalist id="o_agl">${(st.agents||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div></div>
+     <div class="muted" style="font-size:13px">Each item has its own <b>Customer</b>. Saving makes <b>one order per customer</b>, all linked to this agent.</div>`:''}
+   <div class="row"><div><label>${o.mode==='agent'?'Customer (if all items are for one customer)':'Customer *'}</label><input id="o_customer" list="o_cul" class="${o.mode==='agent'?'':req(o.customer)}" value="${esc(o.customer||'')}" oninput="oMark(this)" autocomplete="off"></div>
    <div><label>Phone</label><input id="o_phone" type="tel" value="${esc(o.phone||'')}" oninput="oSync()"></div>
    <div><label>City</label><input id="o_city" value="${esc(o.city||'')}" oninput="oSync()"></div>
    <div><label>Delivery date</label><input id="o_due" type="date" value="${esc(o.due||'')}" oninput="oSync()"></div></div>
+   <datalist id="o_cul">${[...new Set([...o.items.map(x=>x.cust).filter(Boolean),...S.orders.map(x=>x.customer).filter(Boolean)])].slice(0,60).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
    <datalist id="o_sz">${sizes.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="o_cl">${cols.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
    <datalist id="o_pr"><option value="Plain">${cols.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
    ${o.items.map((it,i)=>{const sk=oStock(it);return `<div class="oitem"><div class="oih"><b>Item ${i+1}</b>${sk!==null?` <small class="${sk>=(+it.qty||0)?'ok':'low'}">plain stock: ${fmt(sk)}</small>`:''}<button class="btn sec sm" style="margin-left:auto" onclick="oSync();OE.items.splice(${i},1);render()">✕</button></div>
+     ${o.mode==='agent'?`<label>Customer *</label><input id="oi_cust_${i}" list="o_cul" class="${req(it.cust||o.customer)}" value="${esc(it.cust||'')}" placeholder="${esc(o.customer||'which customer?')}" oninput="oMark(this)" autocomplete="off">`:''}
      <div class="row"><div><label>Bag type *</label><select id="oi_type_${i}" class="${req(it.type)}" onchange="oMark(this)">${opt(OTYPES,it.type||'','— choose —')}</select></div>
      <div><label>Size *</label><input id="oi_size_${i}" list="o_sz" class="${req(it.size)}" value="${esc(it.size||'')}" oninput="oMark(this)"></div>
      <div><label>Quantity (pcs) *</label><input id="oi_qty_${i}" type="number" inputmode="numeric" class="${req(it.qty,1)}" value="${esc(it.qty||'')}" oninput="oMark(this)"></div>
@@ -998,12 +1014,18 @@ function oEditor(){const o=OE,st=S.settings,sizes=[...new Set([...st.sizes.map(s
      <div><label>Print colours * (or Plain)</label><input id="oi_print_${i}" list="o_pr" class="${req(it.print)}" value="${esc(it.print||'')}" placeholder="e.g. Red, Black" oninput="oMark(this)"></div>
      <div><label>GSM</label><input id="oi_gsm_${i}" type="number" inputmode="numeric" value="${esc(it.gsm||'')}" oninput="oSync()"></div></div>
      <label>Note (design, sides…)</label><input id="oi_note_${i}" value="${esc(it.note||'')}" oninput="oSync()"></div>`;}).join('')}
-   <button class="btn sec" style="width:100%;margin-top:8px" onclick="oSync();OE.items.push({type:'',size:'',qty:'',bag:'',print:'',gsm:'',note:''});render()">➕ Add item</button>
+   <button class="btn sec" style="width:100%;margin-top:8px" onclick="oSync();OE.items.push({cust:(OE.items.at(-1)||{}).cust||'',type:'',size:'',qty:'',bag:'',print:'',gsm:'',note:''});render()">➕ Add item</button>
    <label>Order notes (logo, rate, advance, delivery…)</label><input id="o_notes" value="${esc(o.notes||'')}" oninput="oSync()">
    <div class="qsb" style="margin-top:12px"><button class="btn" id="o_save" style="background:#1a7f37" onclick="oSave()">💾 Save order</button><button class="btn sec" onclick="OE=null;render()">Cancel</button></div></div>`;}
 function oSave(){oSync();const o=OE,m=oMissing(o);if(!o.items.length)return toast('Add at least one item');
   if(m.length&&!confirmTap('osave'+o.id)){const b=$('#o_save');b.textContent=`⚠ ${m.length} missing — tap again to save anyway`;b.style.background='#c92a2a';return;}
-  o.customer=String(o.customer||'').trim();saveOrder({...o,items:o.items.map(x=>({...x}))});OX=o.id;OE=null;toast('✓ Order #'+o.no+' saved');render();}
+  o.customer=String(o.customer||'').trim();
+  if(o.mode==='agent'){const ag=String(o.agent||'').trim().toUpperCase(),st=S.settings;if(ag){st.agents=[ag,...(st.agents||[]).filter(x=>x!==ag)].slice(0,30);save();}
+    const G=oGroups(o);let no=Math.max(0,...S.orders.filter(x=>x.id!==o.id).map(x=>+x.no||0));
+    G.forEach(([c,items],gi)=>{const id=gi===0?o.id:uid(),num=gi===0&&S.orders.some(x=>x.id===o.id)?o.no:++no;
+      saveOrder({...o,id,no:num,agent:ag,customer:c,items:items.map(x=>({...x,cust:undefined}))});});
+    OX=null;OE=null;OV='active';toast(`✓ ${G.length} order${G.length>1?'s':''} saved for agent ${ag}`);render();return;}
+  saveOrder({...o,agent:'',items:o.items.map(x=>({...x}))});OX=o.id;OE=null;toast('✓ Order #'+o.no+' saved');render();}
 function oMove(id,d){const o=S.orders.find(x=>x.id===id);if(!o)return;const n=o.stage+d,S2=oStages();if(n<0||n>=S2.length)return;
   if(!confirmTap('om'+id+n)){toast(`Tap again: move to "${S2[n]}"`);return;}
   const hist=[...(o.hist||[]).filter(h=>h.s<n),{s:n,d:today()}];saveOrder({...o,stage:n,hist});if(n===S2.length-1){OX=null;toast(`✔ #${o.no} completed — moved to Past orders`);}else if(d<0&&o.stage===S2.length-1){OV='active';toast(`#${o.no} reopened → Pending`);}else toast(`#${o.no} → ${S2[n]}`);render();}
@@ -1013,23 +1035,26 @@ const dayDiff=(a,b)=>Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00')
 function oComplete(id){const o=S.orders.find(x=>x.id===id);if(!o)return;const l=oStages().length-1;
   if(!confirmTap('oc'+id)){toast('Tap ✔ again to complete order #'+o.no+' and move it to Past orders');return;}
   saveOrder({...o,stage:l,hist:[...(o.hist||[]).filter(h=>h.s<l),{s:l,d:today()}]});OX=null;toast('✔ Order #'+o.no+' completed — moved to Past orders');render();}
-function oEdit(id){const o=S.orders.find(x=>x.id===id);if(!o)return;OE=JSON.parse(JSON.stringify(o));render();window.scrollTo(0,0);}
+function oEdit(id){const o=S.orders.find(x=>x.id===id);if(!o)return;OE=JSON.parse(JSON.stringify(o));OE.mode=o.agent?'agent':'direct';if(o.agent)OE.items.forEach(it=>it.cust=o.customer);render();window.scrollTo(0,0);}
 function oDel(id){const o=S.orders.find(x=>x.id===id);if(!o)return;if(!confirmTap('od'+id))return toast('Tap 🗑 again to delete order #'+o.no);saveOrder({...o,deleted:true});OX=null;toast('Order deleted');render();}
 function oTimeline(o){const S2=oStages(),H=new Map((o.hist||[]).map(h=>[h.s,h.d]));
   return `<div class="otl">${S2.map((s,i)=>`<div class="ots ${i<o.stage?'done':i===o.stage?'now':''}"><span class="otd"></span><span class="otn">${esc(s)}</span><small>${H.has(i)&&i<=o.stage?esc(H.get(i).slice(8,10)+'/'+H.get(i).slice(5,7)):''}</small></div>`).join('')}</div>`;}
 function vOrders(){if(OE)return oEditor();const S2=oStages(),last=S2.length-1,t=today();
   const all=[...S.orders].sort((a,b)=>(a.stage>=last)-(b.stage>=last)||(a.stage>=last?String(oDoneDate(b)).localeCompare(String(oDoneDate(a)))||b.no-a.no:String(a.due||'9999').localeCompare(String(b.due||'9999'))||b.no-a.no));
-  const act=all.filter(o=>o.stage<last),past=all.filter(o=>o.stage>=last),list=OV==='done'?past:act;
+  const srcOK=o=>!OA||(OA==='—direct'?!o.agent:o.agent===OA);const act=all.filter(o=>o.stage<last&&srcOK(o)),past=all.filter(o=>o.stage>=last&&srcOK(o)),list=OV==='done'?past:act;
+  const agents=[...new Set(S.orders.map(o=>o.agent).filter(Boolean))].sort();
   const late=act.filter(o=>o.due&&o.due<t).length, miss=act.filter(o=>oMissing(o).length).length;
   const byStage=S2.map((s,i)=>[s,act.filter(o=>o.stage===i).length]).filter(x=>x[1]&&x[0]!==S2[last]);
-  return `<div class="card"><button class="btn" style="width:100%;font-size:18px;background:#25d366" onclick="oNew()">➕ New order — paste WhatsApp message</button>
+  return `<div class="card"><div class="qsb"><button class="btn" style="font-size:17px;background:#25d366" onclick="oNew('direct')">➕ 👤 Direct order</button><button class="btn" style="font-size:17px;background:#0b7285" onclick="oNew('agent')">➕ 🤝 Agent order</button></div>
+    <div class="muted" style="font-size:12px;margin-top:4px">Paste the WhatsApp message on the next screen. Agent orders with many customers are split into one order per customer.</div>
     <div class="kpis" style="margin-top:10px"><div class="kpi"><b>${act.length}</b><span>Open orders</span></div><div class="kpi"><b class="${late?'low':''}">${late}</b><span>Late (past delivery date)</span></div><div class="kpi"><b class="${miss?'low':''}">${miss}</b><span>With missing details</span></div></div>
     ${byStage.length?`<div class="shelf">${byStage.map(([s,n])=>`<span class="cchip">${esc(s)} <b>${n}</b></span>`).join('')}</div>`:''}
+    ${agents.length?`<select style="margin-top:8px" onchange="OA=this.value;render()">${opt([{v:'',l:'All customers & agents'},{v:'—direct',l:'👤 Direct customers only'},...agents.map(a=>({v:a,l:'🤝 '+a+' ('+S.orders.filter(o=>o.agent===a&&o.stage<last).length+' open)'}))],OA)}</select>`:''}
     <div class="chips" style="margin-top:8px">${[['active','⏳ Pending ('+act.length+')'],['done','✔ Past orders ('+past.length+')']].map(([k,l])=>`<button class="chip ${OV===k?'on':''}" onclick="OV='${k}';render()">${l}</button>`).join('')}</div></div>
   ${list.map(o=>{const m=oMissing(o),open=OX===o.id,lt=o.due&&o.due<t&&o.stage<last,tot=o.items.reduce((a,x)=>a+(+x.qty||0),0);
     const dn=oDoneDate(o);
     return `<div class="card ocard ${lt?'olate':''} ${dn?'odone':''}"><div onclick="OX=OX==='${o.id}'?null:'${o.id}';render()" style="cursor:pointer">
-      <div class="srow2"><div><b style="font-size:17px">#${o.no} ${esc(o.customer||'— no name —')}</b>${o.city?` <small class="muted">${esc(o.city)}</small>`:''}
+      <div class="srow2"><div><b style="font-size:17px">#${o.no} ${esc(o.customer||'— no name —')}</b>${o.agent?` <span class="agchip">🤝 ${esc(o.agent)}</span>`:''}${o.city?` <small class="muted">${esc(o.city)}</small>`:''}
       <div class="rs">${esc(o.created)}${o.due?` · delivery <b class="${lt?'low':''}">${esc(o.due.slice(8,10)+'/'+o.due.slice(5,7))}</b>`:''} · ${fmt(tot)} pcs</div></div>
       ${dn?`<span class="ostage s6">✔ Completed ${esc(dmy(dn))}</span>`:`<span class="ostage s${Math.min(o.stage,6)}">${esc(S2[o.stage]||'')}</span>`}</div>
       ${dn?`<div class="rs">Ordered ${esc(dmy(o.created))} → completed ${esc(dmy(dn))} · ${dayDiff(o.created,dn)} days</div>`:''}

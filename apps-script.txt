@@ -94,12 +94,14 @@ Messages may mix English, Hindi, Gujarati and Hinglish. Words: thaili/thela/bag 
 chhapai/print/printing = print, safed = White, kala = Black, lal = Red, peela = Yellow, hara = Green, neela = Blue,
 D cut / d-cut = "D-Cut", W cut / vest = "W-Cut", without cut / bina cut = "Without D-Cut", loop handle = "Loop",
 box bag = "Box", BOPP / laminated = "BOPP Box". 5k = 5000, 1 lakh = 100000.
-A WhatsApp copy may start with "[date, time] Name:" - that Name is the customer.
+A WhatsApp copy may start with "[date, time] Name:" - that Name is the SENDER (the customer, or the agent if the message is from an agent).
+AGENT messages list orders for SEVERAL customers (e.g. "Party: Shree Traders" or "1) Ganesh Stores" followed by their bags):
+put each end customer's name in that item's "customer" field. For a direct customer leave item "customer" empty.
 Return one item per different bag (size / bag colour / bag type / print). DO NOT GUESS: if something is not written, use "" or null.
 "printColours": the INK colours for printing, e.g. ["Red","Black"]; if the message says plain / no print, set "plain": true.
 Return JSON only:
-{"customer":"","phone":"","city":"","due":"YYYY-MM-DD or empty","notes":"anything else important (design, logo, delivery, rate)",
- "items":[{"type":"D-Cut|W-Cut|Without D-Cut|Loop|Box|BOPP Box or empty","size":"e.g. 14x19 or empty","qty":number or null,
+{"sender":"","customer":"","phone":"","city":"","due":"YYYY-MM-DD or empty","notes":"anything else important (design, logo, delivery, rate)",
+ "items":[{"customer":"end customer for this item or empty","type":"D-Cut|W-Cut|Without D-Cut|Loop|Box|BOPP Box or empty","size":"e.g. 14x19 or empty","qty":number or null,
  "bagColour":"or empty","printColours":[],"plain":false,"printSides":1 or 2 or null,"gsm":number or null,"note":""}]}`;
 // Finds Google's current fast Gemini models by itself, so a retired model never breaks scanning.
 function models_() {
