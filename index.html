@@ -442,10 +442,20 @@ function qsIdx(b){return QSK.push(key(b.it))-1;}
 function qsOpen(i){const k=QSK[i];QS=QS===k?null:k;render();if(QS)setTimeout(()=>{const e=$('#qs_q');e&&e.focus&&e.focus();},50);}
 function qsParties(){return [...new Set(S.txns.filter(t=>t.kind==='Dispatch'&&t.party).sort((a,b)=>(b.date+b.id).localeCompare(a.date+a.id)).map(t=>t.party))].slice(0,30);}
 function qsPanel(b){if(QS!==key(b.it))return '';const it=b.it,u=unit(it);
-  return `<div class="qsell" onclick="event.stopPropagation()"><div class="qsh">🚚 Sell ${esc((it.size||'').replace(/x/g,'×'))} ${esc(it.colour||'')} <span class="muted">· ${fmt(b.q)} ${u} in stock</span></div>
+  return `<div class="qsell" onclick="event.stopPropagation()"><div class="qsh">🚚 Sell / ± Correct ${esc((it.size||'').replace(/x/g,'×'))} ${esc(it.colour||'')} <span class="muted">· ${fmt(b.q)} ${u} in stock</span></div>
     <div class="row"><div><label>Qty (${u})</label><input id="qs_q" type="number" inputmode="numeric" placeholder="${fmt(b.q)}"></div>
     <div><label>Party</label><input id="qs_p" list="qs_pl" placeholder="${it.job?esc(it.job):'party name'}" autocomplete="off"><datalist id="qs_pl">${qsParties().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div></div>
-    <div class="qsb"><button class="btn sec" onclick="qsFull(${b.q})">All ${fmt(b.q)}</button><button class="btn" id="qs_go" style="background:#e8590c" onclick="qsSell()">Sell</button><button class="btn sec" onclick="QS=null;render()">✕</button></div></div>`;}
+    <div class="qsb"><button class="btn sec" onclick="qsFull(${b.q})">All ${fmt(b.q)}</button><button class="btn" id="qs_go" style="background:#e8590c" onclick="qsSell()">Sell</button><button class="btn sec" onclick="QS=null;render()">✕</button></div>
+    <div class="qsh" style="margin-top:10px;font-size:13px">± Correct a counting mistake (uses the Qty box)</div>
+    <div class="qsb"><button class="btn sec" id="qs_add" onclick="qsAdj('add')">➕ Add</button><button class="btn sec" id="qs_sub" onclick="qsAdj('sub')">➖ Remove</button><button class="btn sec" id="qs_set" onclick="qsAdj('set')">= Set count</button></div></div>`;}
+function qsAdj(mode){const b=balances().get(QS);if(!b)return;const n=Math.round(num('qs_q'));
+  if(!(n>0)&&!(mode==='set'&&n===0&&val('qs_q')!==''))return toast('Type the quantity in the Qty box');
+  const d=mode==='add'?n:mode==='sub'?-n:n-b.q; if(!d)return toast('Stock is already '+fmt(b.q));
+  if(b.q+d<0)return toast(`Can't go below 0 (stock ${fmt(b.q)})`);
+  const btn=$('#qs_'+mode),u=unit(b.it);
+  if(!confirmTap('qa'+QS+mode+n)){btn.textContent=`Tap again: ${d>0?'+':''}${fmt(d)} → ${fmt(b.q+d)}`;btn.style.background='#c92a2a';btn.style.color='#fff';return;}
+  addTxn('Adjustment',[{it:b.it,q:d}],{date:today(),note:`Dashboard correction: ${fmt(b.q)} → ${fmt(b.q+d)} ${u}`});
+  QS=null;toast(`✓ Stock corrected: ${fmt(b.q)} → ${fmt(b.q+d)} ${u}`);render();}
 function qsFull(n){const e=$('#qs_q');if(e)e.value=n;}
 function qsSell(){const b=balances().get(QS);if(!b)return;const q=Math.round(num('qs_q')),btn=$('#qs_go');
   if(!(q>0))return toast('Type the quantity');if(q>b.q)return toast(`Only ${fmt(b.q)} in stock`);
