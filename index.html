@@ -435,6 +435,14 @@ function printedShelf(list){
       :`<div class="wh"><span class="ww" style="font-size:18px${pend?';color:var(--r)':''}">${pend?'⚠ Job name pending':'🖨 '+esc(j)}</span><span class="wz"><button class="btn sec sm" onclick="JE=${pi};render()">✏${pend?' Add name':''}</button>${pend?'':` <button class="btn sm" style="background:#e8590c" onclick="PDJ=PJ[${pi}];go('entry','pdel')">🚚 Sell</button>`}</span><span class="wt">${fmt(n)} pcs</span></div>`;
     return `<div class="wblock">${head}${rows}</div>`;}).join('');
 }
+function agentsCard(){const st=S.settings;return `<div class="card cc" style="--a:#0b7285"><h2>🤝 Agents</h2><div class="muted">Your regular agents. In an Agent order you just tap the name. Messages from an agent's WhatsApp name are matched automatically.</div>
+    <div class="stafflist">${(st.agents||[]).map((a,i)=>`<div class="srow"><b>${esc(a)}</b><button class="btn sec sm" onclick="if(confirmTap('da${i}')){S.settings.agents.splice(${i},1);save();sync();render();}else toast('Tap ✕ again to remove')">✕</button></div>`).join('')||'<div class="muted">No agents yet.</div>'}</div>
+    <div class="row" style="margin-top:8px"><input id="s_agent" placeholder="Agent name (as on WhatsApp)" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="btn" onclick="const a=val('s_agent').toUpperCase().trim();if(a){addAgent(a);sync();render();toast(a+' added')}">+ Add agent</button></div></div>`;}
+function addAgent(a){const st=S.settings;a=String(a||'').toUpperCase().trim();if(!a)return;st.agents=[...(st.agents||[]).filter(x=>x!==a),a];save();}
+/* match a WhatsApp sender name to a saved agent ("Sunil Indore" ↔ "SUNIL AGENT INDORE") */
+function matchAgent(name){const n=normKey(name);if(!n)return '';const A=S.settings.agents||[];
+  return A.find(a=>normKey(a)===n)||A.find(a=>{const k=normKey(a);return k.includes(n)||n.includes(k);})||
+    A.find(a=>{const w=String(name).toLowerCase().split(/\s+/).filter(x=>x.length>2);const aw=a.toLowerCase().split(/\s+/);return w.length&&w.filter(x=>aw.includes(x)).length>=Math.min(2,w.length);})||'';}
 function jobsCard(home){const st=S.settings;return `<div class="card cc" style="--a:#9b51e0"><h2>🖨 ${home?"Today's print jobs":'Print jobs'}</h2><div class="muted">Add the day's party / job names here in the morning — staff tap one when sending bags for printing. Remove a job with ✕ when it's finished.</div>
     <div class="stafflist">${(st.jobs||[]).map((j,i)=>`<div class="srow"><b>${esc(j)}</b><button class="btn sec sm" onclick="if(confirmTap('dj${i}')){S.settings.jobs.splice(${i},1);save();sync();render();}else toast('Tap ✕ again to remove')">✕</button></div>`).join('')||'<div class="muted">No jobs yet.</div>'}</div>
     <div class="row" style="margin-top:8px"><input id="s_job" placeholder="New job / party name" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="btn" onclick="const j=val('s_job').toUpperCase();if(j){addJob(j);sync();render();toast(j+' added')}">+ Add job</button></div></div>`;}
@@ -968,7 +976,7 @@ function oParseLocal(txt,agentMode){const o={customer:'',agent:'',phone:'',city:
     o.items.push(it);});
   return o;}
 function oApply(p,ai){const o=OE;['customer','phone','city','due'].forEach(k=>{if(p[k]&&!String(o[k]||'').trim())o[k]=String(p[k]);});
-  if(o.mode==='agent'){const ag=p.agent||p.sender||'';if(ag&&!String(o.agent||'').trim())o.agent=String(ag).trim();if(ai&&p.customer&&!(p.items||[]).some(x=>x.customer))o.customer=o.customer||p.customer;}
+  if(o.mode==='agent'){const ag=p.agent||p.sender||'';if(ag&&!String(o.agent||'').trim())o.agent=matchAgent(ag)||String(ag).trim().toUpperCase();if(ai&&p.customer&&!(p.items||[]).some(x=>x.customer))o.customer=o.customer||p.customer;}
   if(p.notes)o.notes=o.notes?o.notes:p.notes;
   const allC=[...S.settings.colours,...(S.settings.wasteColours||[]),...bCols()];const nc=c=>c?(normColour(c)||c):'';
   o.items=(p.items||[]).map(x=>ai?{cust:String(x.customer||'').trim(),type:OTYPES.includes(x.type)?x.type:'',size:String(x.size||'').replace(/\s/g,'').replace(/[×*X]/g,'x'),qty:+x.qty||'',bag:nc(x.bagColour),
@@ -981,7 +989,7 @@ async function oAI(){/* agent mode is sent so the AI splits customers */const st
     if(r.error)throw new Error(r.error);const res=r.result||{};if(!Array.isArray(res.items))throw new Error('The Google script is the old version — update it to read orders with AI. The quick reading still works.');
     oApply(res,1);render();const e=$('#o_st');if(e)e.innerHTML='✓ Read with AI — <b>check the red marks</b>.';}
   catch(e){st('<span class="low">AI could not read: '+esc(String(e.message||e).slice(0,160))+'</span>');}}
-function oLocal(){oSync();oApply(oParseLocal(OE.raw,OE.mode==='agent'),0);render();const e=$('#o_st');if(e)e.innerHTML='✓ Quick reading done — check the red marks. For mixed Hindi/Gujarati use ✨ AI.';}
+function oLocal(){oSync();if(OE.mode!=='agent'&&!OE.customer){const w=String(OE.raw||'').match(/^\s*\[[^\]]+\]\s*([^:\n]{2,40}):/m);const a=w&&matchAgent(w[1]);if(a){OE.mode='agent';OE.agent=a;toast('Message is from agent '+a+' — switched to Agent order');}}oApply(oParseLocal(OE.raw,OE.mode==='agent'),0);render();const e=$('#o_st');if(e)e.innerHTML='✓ Quick reading done — check the red marks. For mixed Hindi/Gujarati use ✨ AI.';}
 function oSync(){if(!OE)return;const g=id=>{const e=$('#'+id);return e?e.value:undefined;};
   ['raw','customer','agent','phone','city','due','notes'].forEach(k=>{const v=g('o_'+k);if(v!==undefined)OE[k]=v;});
   OE.items.forEach((it,i)=>['cust','type','size','qty','bag','print','gsm','note'].forEach(k=>{const v=g(`oi_${k}_${i}`);if(v!==undefined)it[k]=k==='qty'?(v===''?'':+v):v;}));}
@@ -996,7 +1004,9 @@ function oEditor(){const o=OE,st=S.settings,sizes=[...new Set([...st.sizes.map(s
    <div class="qsb"><button class="btn sec" onclick="oLocal()">🔍 Quick read</button><button class="btn" style="background:#6a3fb5" onclick="oAI()">✨ Read with AI</button></div><div id="o_st" class="muted" style="margin-top:4px"></div></div>
   <div class="card"><h2>2 · Check the order</h2><div id="o_miss">${oMissHtml(o)}</div>
    <div class="chips"><button class="chip ${o.mode!=='agent'?'on':''}" onclick="oSync();OE.mode='direct';render()">👤 Direct customer</button><button class="chip ${o.mode==='agent'?'on':''}" onclick="oSync();OE.mode='agent';render()">🤝 From agent (many customers)</button></div>
-   ${o.mode==='agent'?`<div class="row"><div><label>Agent name *</label><input id="o_agent" list="o_agl" class="${req(o.agent)}" value="${esc(o.agent||'')}" oninput="oMark(this)" autocomplete="off"><datalist id="o_agl">${(st.agents||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div></div>
+   ${o.mode==='agent'?`<label>Agent *</label><div class="chips">${(st.agents||[]).map(a=>`<button class="chip ${String(o.agent||'').toUpperCase()===a?'on':''}" onclick="oSync();OE.agent=${JSON.stringify(a).replace(/"/g,'&quot;')};render()">🤝 ${esc(a)}</button>`).join('')}</div>
+     ${o.agent&&!(st.agents||[]).includes(String(o.agent).toUpperCase())?`<div class="muted" style="font-size:12px">New agent — will be added to your list when you save.</div>`:''}
+     <div class="row"><div><label>${(st.agents||[]).length?'or type a new agent':'Agent name *'}</label><input id="o_agent" list="o_agl" class="${req(o.agent)}" value="${esc(o.agent||'')}" oninput="oMark(this)" autocomplete="off"><datalist id="o_agl">${(st.agents||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div></div>
      <div class="muted" style="font-size:13px">Each item has its own <b>Customer</b>. Saving makes <b>one order per customer</b>, all linked to this agent.</div>`:''}
    <div class="row"><div><label>${o.mode==='agent'?'Customer (if all items are for one customer)':'Customer *'}</label><input id="o_customer" list="o_cul" class="${o.mode==='agent'?'':req(o.customer)}" value="${esc(o.customer||'')}" oninput="oMark(this)" autocomplete="off"></div>
    <div><label>Phone</label><input id="o_phone" type="tel" value="${esc(o.phone||'')}" oninput="oSync()"></div>
@@ -1020,7 +1030,7 @@ function oEditor(){const o=OE,st=S.settings,sizes=[...new Set([...st.sizes.map(s
 function oSave(){oSync();const o=OE,m=oMissing(o);if(!o.items.length)return toast('Add at least one item');
   if(m.length&&!confirmTap('osave'+o.id)){const b=$('#o_save');b.textContent=`⚠ ${m.length} missing — tap again to save anyway`;b.style.background='#c92a2a';return;}
   o.customer=String(o.customer||'').trim();
-  if(o.mode==='agent'){const ag=String(o.agent||'').trim().toUpperCase(),st=S.settings;if(ag){st.agents=[ag,...(st.agents||[]).filter(x=>x!==ag)].slice(0,30);save();}
+  if(o.mode==='agent'){const ag=String(o.agent||'').trim().toUpperCase(),st=S.settings;if(ag)addAgent(ag);
     const G=oGroups(o);let no=Math.max(0,...S.orders.filter(x=>x.id!==o.id).map(x=>+x.no||0));
     G.forEach(([c,items],gi)=>{const id=gi===0?o.id:uid(),num=gi===0&&S.orders.some(x=>x.id===o.id)?o.no:++no;
       saveOrder({...o,id,no:num,agent:ag,customer:c,items:items.map(x=>({...x,cust:undefined}))});});
@@ -1149,6 +1159,7 @@ function vSet(){
     <label>Owner PIN (to leave staff mode)</label><input id="s_pin" type="number" inputmode="numeric" value="${esc(st.pin||'1234')}">
     <div class="btnbar"><button class="btn" onclick="saveStaff()">Save PIN</button><button class="btn sec" onclick="setMode('staff')">Switch this phone to Staff mode</button></div></div>
   ${jobsCard()}
+  ${agentsCard()}
   <div class="card cc" style="--a:#257de0"><h2>☁ Google Sheet sync</h2>
     <div class="muted">Status: <b>${esc(syncLabel())}</b>. Every phone with the same link + key shares one stock.</div>
     <label>Web app URL</label><input id="s_url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(SY.url||'')}">
