@@ -84,6 +84,7 @@ details.full summary{color:var(--b);font-weight:600;font-size:13px;padding:6px 0
 .cchip{display:inline-flex;align-items:center;gap:2px;background:var(--bg);border-radius:14px;padding:4px 10px 4px 6px;font-size:13px}.cchip b{margin-left:4px}
 .rp-h{font-size:13px;font-weight:700;color:var(--m,#667);margin:8px 0 4px}.rsel{display:flex;align-items:center;gap:8px;border:2px solid #00b894;border-radius:12px;padding:10px;background:#f0fbf8}.rpgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rpc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid #c9d2dc;background:#fff;border-radius:12px;padding:10px}.rpc b{font-size:18px}.rpc span{font-size:13px}.rpc small{font-size:11px;color:#667;word-break:break-all}
 .sale{border-bottom:1px solid var(--line);padding:8px 0}.sale summary{list-style:none;cursor:pointer}.sale summary::-webkit-details-marker{display:none}.srow2{display:flex;justify-content:space-between;align-items:center;gap:8px}.slipraw{background:var(--bg);padding:8px;border-radius:8px;font-size:12px;white-space:pre-wrap}
+.qsr{cursor:pointer}.qsr.on{background:#fff4e6;border-radius:8px}.qsell{background:#fff4e6;border:2px solid #e8590c;border-radius:10px;padding:10px;margin:4px 0 8px}.qsh{font-weight:700;margin-bottom:4px}.qsb{display:flex;gap:8px;margin-top:8px}.qsb .btn{flex:1}
 .mixbar{display:flex;gap:8px;margin-top:8px}.mixbar input{flex:1}.mrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--bg)}.mrow small{flex:1}.mrow input[type=number]{width:90px;margin:0}.mixsum{font-size:16px;margin-top:8px}.mixq{background:#00b894;color:#fff;border-radius:10px;padding:2px 8px;font-weight:800;font-size:18px;display:inline-block}
 .jobt{display:inline-block;color:#fff;font-weight:800;font-size:18px;border-radius:12px;padding:12px 14px;line-height:1.2}.stiles.jobs{grid-template-columns:1fr 1fr}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{min-width:560px}.tw td,.tw th{white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid var(--b);background:var(--bl)}
@@ -409,8 +410,8 @@ function bagShelf(bags){
     const chips=[...byC.entries()].sort((a,b)=>b[1]-a[1]).map(([c,q])=>`<span class="cchip">${sw(c)}${esc(c)} <b>${fmt(q)}</b></span>`).join('');
     const rows=list.map(b=>{const it=b.it;
       const sub=[it.grade?dot(gradeC(it.grade))+esc(it.grade):'', it.gsm?it.gsm+' gsm':'', it.sup?esc(it.sup):'', it.variant?esc(it.variant):'', it.cat?esc(it.cat.split(' –')[0]):''].filter(Boolean).join(' · ');
-      return `<div class="rrow"><div class="rl">${sw(it.colour)}<b>${esc(it.colour||'—')}</b><span class="gs">${esc(it.t.replace(' Bags',''))}</span>${it.stage==='Printed'?' <span class="tag p">Printed</span>':''}
-        <div class="rs">${sub||'—'}</div></div><div class="rv"><b>${fmt(b.q)}</b><small>pcs</small></div></div>`;}).join('');
+      return `<div class="rrow qsr${QS===key(it)?' on':''}" onclick="qsOpen(${qsIdx(b)})"><div class="rl">${sw(it.colour)}<b>${esc(it.colour||'—')}</b><span class="gs">${esc(it.t.replace(' Bags',''))}</span>${it.stage==='Printed'?' <span class="tag p">Printed</span>':''}
+        <div class="rs">${sub||'—'}</div></div><div class="rv"><b>${fmt(b.q)}</b><small>pcs</small></div></div>${qsPanel(b)}`;}).join('');
     return `<div class="wblock"><div class="wh"><span class="ww">${esc(z.replace(/x/g,'×'))}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div>
       <div class="shelf">${chips}</div>${rows}</div>`;}).join('');
 }
@@ -420,7 +421,7 @@ function printedShelf(list){
   PJ=[]; const J=new Map(); list.forEach(b=>{const j=b.it.job||NOJ;if(!J.has(j))J.set(j,[]);J.get(j).push(b);});
   return [...J.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([j,l])=>{l.sort((a,b)=>b.q-a.q);const n=l.reduce((s,b)=>s+b.q,0);
     const rows=l.map(b=>{const it=b.it;const sub=[it.grade?dot(gradeC(it.grade))+esc(it.grade):'',it.gsm?it.gsm+' gsm':'',it.sup?esc(it.sup):'',it.variant?esc(it.variant):''].filter(Boolean).join(' · ');
-      return `<div class="rrow"><div class="rl"><b>${esc((it.size||'?').replace(/x/g,'×'))}</b> ${sw(it.colour)}<b>${esc(it.colour||'—')}</b><span class="gs">${esc(it.t.replace(' Bags',''))}</span><div class="rs">${sub||'—'}</div></div><div class="rv"><b>${fmt(b.q)}</b><small>pcs</small></div></div>`;}).join('');
+      return `<div class="rrow qsr${QS===key(it)?' on':''}" onclick="qsOpen(${qsIdx(b)})"><div class="rl"><b>${esc((it.size||'?').replace(/x/g,'×'))}</b> ${sw(it.colour)}<b>${esc(it.colour||'—')}</b><span class="gs">${esc(it.t.replace(' Bags',''))}</span><div class="rs">${sub||'—'}</div></div><div class="rv"><b>${fmt(b.q)}</b><small>pcs</small></div></div>${qsPanel(b)}`;}).join('');
     const pi=PJ.push(j===NOJ?'\u0000':j)-1, pend=j===NOJ;
     const head=JE===pi?`<div class="row" style="margin:6px 0"><input id="je_in" list="joblist2" value="${pend?'':esc(j)}" placeholder="Job / party name" autocomplete="off"><button class="btn" onclick="jobRename(${pi})">Save</button><button class="btn sec" onclick="JE=-1;render()">✕</button></div><datalist id="joblist2">${(S.settings.jobs||[]).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`
       :`<div class="wh"><span class="ww" style="font-size:18px${pend?';color:var(--r)':''}">${pend?'⚠ Job name pending':'🖨 '+esc(j)}</span><span class="wz"><button class="btn sec sm" onclick="JE=${pi};render()">✏${pend?' Add name':''}</button>${pend?'':` <button class="btn sm" style="background:#e8590c" onclick="PDJ=PJ[${pi}];go('entry','pdel')">🚚 Sell</button>`}</span><span class="wt">${fmt(n)} pcs</span></div>`;
@@ -435,6 +436,25 @@ function jobRename(i){const from=PJ[i],to=val('je_in').toUpperCase().trim();if(!
   const fromJ=from==='\u0000'?undefined:from; if(to===fromJ){JE=-1;return render();}
   const L=[];[...balances().values()].forEach(b=>{if(b.it.g==='FG'&&b.it.stage==='Printed'&&b.q>0&&(b.it.job||undefined)===fromJ){L.push({it:b.it,q:-b.q});L.push({it:{...b.it,job:to},q:b.q});}});
   if(!L.length)return; addJob(to); addTxn('Job name',L,{job:to,note:(fromJ||'no name')+' → '+to}); JE=-1; toast('Moved to '+to); render();}
+/* quick sell: tap a stock row on the dashboard → qty → double tap Sell */
+let QS=null, QSK=[];
+function qsIdx(b){return QSK.push(key(b.it))-1;}
+function qsOpen(i){const k=QSK[i];QS=QS===k?null:k;render();if(QS)setTimeout(()=>{const e=$('#qs_q');e&&e.focus&&e.focus();},50);}
+function qsParties(){return [...new Set(S.txns.filter(t=>t.kind==='Dispatch'&&t.party).sort((a,b)=>(b.date+b.id).localeCompare(a.date+a.id)).map(t=>t.party))].slice(0,30);}
+function qsPanel(b){if(QS!==key(b.it))return '';const it=b.it,u=unit(it);
+  return `<div class="qsell" onclick="event.stopPropagation()"><div class="qsh">🚚 Sell ${esc((it.size||'').replace(/x/g,'×'))} ${esc(it.colour||'')} <span class="muted">· ${fmt(b.q)} ${u} in stock</span></div>
+    <div class="row"><div><label>Qty (${u})</label><input id="qs_q" type="number" inputmode="numeric" placeholder="${fmt(b.q)}"></div>
+    <div><label>Party</label><input id="qs_p" list="qs_pl" placeholder="${it.job?esc(it.job):'party name'}" autocomplete="off"><datalist id="qs_pl">${qsParties().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div></div>
+    <div class="qsb"><button class="btn sec" onclick="qsFull(${b.q})">All ${fmt(b.q)}</button><button class="btn" id="qs_go" style="background:#e8590c" onclick="qsSell()">Sell</button><button class="btn sec" onclick="QS=null;render()">✕</button></div></div>`;}
+function qsFull(n){const e=$('#qs_q');if(e)e.value=n;}
+function qsSell(){const b=balances().get(QS);if(!b)return;const q=Math.round(num('qs_q')),btn=$('#qs_go');
+  if(!(q>0))return toast('Type the quantity');if(q>b.q)return toast(`Only ${fmt(b.q)} in stock`);
+  if(!confirmTap('qs'+QS+q)){btn.textContent=`Tap again: sell ${fmt(q)}`;btn.style.background='#c92a2a';return;}
+  const party=val('qs_p').toUpperCase()||b.it.job||'';
+  addTxn('Dispatch',[{it:b.it,q:-q}],{date:today(),party,note:'Quick sell'});
+  if(b.it.job&&!(balances().get(QS)?.q>0)&&(S.settings.jobs||[]).includes(b.it.job)){/* job finished? only if no printed stock left for it */
+    if(!pdList(b.it.job).length){S.settings.jobs=S.settings.jobs.filter(j=>j!==b.it.job);save();}}
+  QS=null;toast(`✓ Sold ${fmt(q)} ${unit(b.it)}${party?' to '+party:''}`);render();}
 function addJob(j){const st=S.settings;st.jobs=st.jobs||[];const i=st.jobs.indexOf(j);if(i>=0)st.jobs.splice(i,1);st.jobs.unshift(j);st.jobs=st.jobs.slice(0,30);save();}
 async function slipPhoto(){
   const st=m=>{const e=$('#slipst');if(e)e.innerHTML=m;};
@@ -517,6 +537,7 @@ function prSplit(){const g=printGroups().find(x=>x.k===val('prg'));if(!g)return;
 function prSum(){const g=printGroups().find(x=>x.k===val('prg'));if(!g)return;let t=0,n=0,over='';g.list.forEach((b,i)=>{const q=Math.round(num('pm'+i));if(q>0){t+=q;n++;if(q>b.q)over=b.it.colour;}});
   const e=$('#prsum');if(e)e.innerHTML=`Total: <b>${fmt(t)}</b> pcs in ${n} colour${n===1?'':'s'}${over?` <span class="low">⚠ not enough ${esc(over)}</span>`:''}`;}
 function vDash(){
+  QSK=[];
   const st=S.settings, all=[...balances().values()].filter(b=>Math.abs(b.q)>0.0001||b.r);
   const rollSize=w=>[...new Set(st.rules.filter(r=>r.w===w).map(r=>r.size))].join(' / ');
   const pass=(b,isRoll)=>{const it=b.it;
@@ -861,14 +882,14 @@ function salesTx(){const d0=today(),day=s=>new Date(s+'T00:00:00').getTime(),now
   return S.txns.filter(t=>t.kind==='Dispatch'&&inP(t)).sort((a,b)=>(b.date+b.id).localeCompare(a.date+a.id));}
 function vSales(){
   const all=salesTx(), parties=[...new Set(all.map(t=>t.party||'—'))].sort(), tx=all.filter(t=>!SPARTY||(t.party||'—')===SPARTY);
-  const fgL=t=>t.lines.filter(l=>l.q<0&&l.it.g==='FG'), pcs=t=>fgL(t).reduce((a,l)=>a-l.q,0);
+  const isBag=it=>it.g==='FG'||it.t==='BOPP Laminated Bags', fgL=t=>t.lines.filter(l=>l.q<0&&isBag(l.it)), pcs=t=>fgL(t).reduce((a,l)=>a-l.q,0);
   const tot=tx.reduce((a,t)=>a+pcs(t),0), bun=tx.reduce((a,t)=>a+(t.bundles||0),0);
   const Z=new Map();tx.forEach(t=>fgL(t).forEach(l=>{const z=l.it.size||'—';if(!Z.has(z))Z.set(z,new Map());const m=Z.get(z),c=l.it.colour||'—';m.set(c,(m.get(c)||0)-l.q);}));
   const sizeBlocks=[...Z.entries()].sort((a,b)=>b[0].localeCompare(a[0],undefined,{numeric:true})).map(([z,m])=>{const n=[...m.values()].reduce((a,b)=>a+b,0);
     return `<div class="wblock"><div class="wh"><span class="ww">${esc(z.replace(/x/g,'×'))}</span><span class="wz"></span><span class="wt">${fmt(n)} pcs</span></div><div class="shelf">${[...m.entries()].sort((a,b)=>b[1]-a[1]).map(([c,q])=>`<span class="cchip">${sw(c)}${esc(c)} <b>${fmt(q)}</b></span>`).join('')}</div></div>`;}).join('');
   const per=[['today','Today'],['week','7 days'],['month','This month'],['all','All']];
   const list=tx.map(t=>{const L=fgL(t),z=new Map();L.forEach(l=>{const k=l.it.size||'—';if(!z.has(k))z.set(k,[]);z.get(k).push(l);});
-    const other=t.lines.filter(l=>l.q<0&&l.it.g!=='FG');const first=L[0]?.it;
+    const other=t.lines.filter(l=>l.q<0&&!isBag(l.it));const first=L[0]?.it;
     return `<details class="sale"><summary><div class="srow2"><div><b>${esc(t.party||'— no party —')}</b><div class="rs">${esc(t.date)}${first?' · '+esc(first.t.replace(' Bags',''))+(first.grade?' · '+esc(first.grade):''):''}${t.bundles?' · '+t.bundles+' bundles':''}</div></div><div class="rv"><b>${fmt(pcs(t))}</b><small>pcs</small></div></div></summary>
       ${[...z.entries()].map(([k,l])=>`<div style="margin:6px 0"><b>${esc(k.replace(/x/g,'×'))}</b> <div class="shelf" style="display:inline-flex">${l.map(x=>`<span class="cchip">${sw(x.it.colour)}${esc(x.it.colour||'—')} <b>${fmt(-x.q)}</b>${x.it.stage==='Printed'?' 🖨':''}</span>`).join('')}</div></div>`).join('')}
       ${other.map(l=>`<div class="muted">${fmt(-l.q,2)} ${unit(l.it)} ${esc(label(l.it))}</div>`).join('')}
