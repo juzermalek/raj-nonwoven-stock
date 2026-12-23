@@ -85,6 +85,7 @@ details.full summary{color:var(--b);font-weight:600;font-size:13px;padding:6px 0
 .rp-h{font-size:13px;font-weight:700;color:var(--m,#667);margin:8px 0 4px}.rsel{display:flex;align-items:center;gap:8px;border:2px solid #00b894;border-radius:12px;padding:10px;background:#f0fbf8}.rpgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.rpc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid #c9d2dc;background:#fff;border-radius:12px;padding:10px}.rpc b{font-size:18px}.rpc span{font-size:13px}.rpc small{font-size:11px;color:#667;word-break:break-all}
 .sale{border-bottom:1px solid var(--line);padding:8px 0}.sale summary{list-style:none;cursor:pointer}.sale summary::-webkit-details-marker{display:none}.srow2{display:flex;justify-content:space-between;align-items:center;gap:8px}.slipraw{background:var(--bg);padding:8px;border-radius:8px;font-size:12px;white-space:pre-wrap}
 .qsr{cursor:pointer}.qsr.on{background:#fff4e6;border-radius:8px}.qsell{background:#fff4e6;border:2px solid #e8590c;border-radius:10px;padding:10px;margin:4px 0 8px}.qsh{font-weight:700;margin-bottom:4px}.qsb{display:flex;gap:8px;margin-top:8px}.qsb .btn{flex:1}
+.rqline{border-top:1px solid #f1d3b5;padding:6px 0}.rqline .rqi{display:inline-block}.rqa{float:right;display:flex;gap:4px}.rqbox{clear:both;margin-top:6px}
 .mixbar{display:flex;gap:8px;margin-top:8px}.mixbar input{flex:1}.mrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--bg)}.mrow small{flex:1}.mrow input[type=number]{width:90px;margin:0}.mixsum{font-size:16px;margin-top:8px}.mixq{background:#00b894;color:#fff;border-radius:10px;padding:2px 8px;font-weight:800;font-size:18px;display:inline-block}
 .jobt{display:inline-block;color:#fff;font-weight:800;font-size:18px;border-radius:12px;padding:12px 14px;line-height:1.2}.stiles.jobs{grid-template-columns:1fr 1fr}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{min-width:560px}.tw td,.tw th{white-space:nowrap}tr.tot td{font-weight:700;border-top:2px solid var(--b);background:var(--bl)}
@@ -394,9 +395,9 @@ function rollShelf(rolls,rollSize){
     const n=list.reduce((s,b)=>s+b.r,0), kg=list.reduce((s,b)=>s+b.q,0), size=rollSize(w);
     const byC=new Map(); list.forEach(b=>{const c=b.it.colour||'—';byC.set(c,(byC.get(c)||0)+b.r);});
     const dots=[...byC.entries()].sort((a,b)=>b[1]-a[1]).map(([c,r])=>`<span class="cchip">${sw(c)}${esc(c)} <b>×${fmt(r,r%1?1:0)}</b></span>`).join('');
-    const rows=list.map(b=>`<div class="rrow"><div class="rl">${sw(b.it.colour)}<b>${esc(b.it.colour||'—')}</b><span class="gs">${b.it.gsm||'?'} gsm</span>
+    const rows=list.map(b=>`<div class="rrow qsr${RQ===gkey(b.it)?' on':''}" onclick="rqOpen(${RQK.push(gkey(b.it))-1})"><div class="rl">${sw(b.it.colour)}<b>${esc(b.it.colour||'—')}</b><span class="gs">${b.it.gsm||'?'} gsm</span>
         <div class="rs">${b.it.sup?dot(supC(b.it.sup))+esc(b.it.sup):'—'}${b.it.quality?' · '+esc(b.it.quality):''}</div></div>
-        <div class="rv"><b>${fmt(b.r,b.r%1?1:0)}</b> 🧻<small>${fmt(b.q,1)} kg</small></div></div>`).join('');
+        <div class="rv"><b>${fmt(b.r,b.r%1?1:0)}</b> 🧻<small>${fmt(b.q,1)} kg</small></div></div>${rqPanel(b)}`).join('');
     return `<div class="wblock"><div class="wh"><span class="ww">${w?w+'"':'?'}</span><span class="wz">${size?'→ '+size.replace(/x/g,'×'):'<span class="low">size not set</span>'}</span><span class="wt">${fmt(n,n%1?1:0)} 🧻 · ${fmt(kg,1)} kg</span></div>
       <div class="shelf">${dots}</div>${rows}</div>`;}).join('');
 }
@@ -436,6 +437,35 @@ function jobRename(i){const from=PJ[i],to=val('je_in').toUpperCase().trim();if(!
   const fromJ=from==='\u0000'?undefined:from; if(to===fromJ){JE=-1;return render();}
   const L=[];[...balances().values()].forEach(b=>{if(b.it.g==='FG'&&b.it.stage==='Printed'&&b.q>0&&(b.it.job||undefined)===fromJ){L.push({it:b.it,q:-b.q});L.push({it:{...b.it,job:to},q:b.q});}});
   if(!L.length)return; addJob(to); addTxn('Job name',L,{job:to,note:(fromJ||'no name')+' → '+to}); JE=-1; toast('Moved to '+to); render();}
+/* rolls on the dashboard: tap a row → each roll → fix kg / sell / remove, or add a roll */
+let RQ=null,RQK=[],RE=null;
+function rqOpen(i){const k=RQK[i];RQ=RQ===k?null:k;RE=null;render();}
+function rqRolls(g){return posList(it=>it.g==='RAW'&&it.t==='Nonwoven Fabric Rolls'&&gkey(it)===g).sort((a,b)=>b.q-a.q);}
+function rqPanel(grp){const g=gkey(grp.it);if(RQ!==g)return '';const L=rqRolls(g),st=S.settings;
+  const line=(b,i)=>{const k=key(b.it),ed=RE&&RE.k===k?RE.m:'';
+    const box=ed==='kg'?`<div class="row"><div><label>Real weight (kg)</label><input id="rq_kg" type="number" inputmode="decimal" value="${+b.q.toFixed(2)}"></div></div><div class="qsb"><button class="btn" id="rq_go" onclick="rqDo()">Save kg</button><button class="btn sec" onclick="RE=null;render()">✕</button></div>`
+      :ed==='sell'?`<div class="row"><div><label>Party</label><input id="rq_p" list="qs_pl" autocomplete="off"><datalist id="qs_pl">${qsParties().map(x=>`<option value="${esc(x)}">`).join('')}</datalist></div></div><div class="qsb"><button class="btn" id="rq_go" style="background:#e8590c" onclick="rqDo()">Sell this roll</button><button class="btn sec" onclick="RE=null;render()">✕</button></div>`
+      :ed==='del'?`<div class="row"><div><label>Reason</label><select id="rq_r">${opt(['Wrong entry','Damaged / waste','Returned to supplier','Other'],'Wrong entry')}</select></div></div><div class="qsb"><button class="btn" id="rq_go" style="background:#c92a2a" onclick="rqDo()">Remove roll</button><button class="btn sec" onclick="RE=null;render()">✕</button></div>`:'';
+    return `<div class="rqline"><div class="rqi">🧻 <b>${fmt(b.q,1)} kg</b>${b.r<0.999?` <small class="muted">(${fmt(b.r,2)} roll left)</small>`:''}${b.it.rid?` <small class="muted">${esc(b.it.rid)}</small>`:''}${b.r>1.001?` <small class="muted">×${fmt(b.r)} rolls</small>`:''}</div>
+      <div class="rqa"><button class="btn sec sm" onclick="RE={k:'${esc(k)}',m:'kg'};render()">✏ kg</button><button class="btn sec sm" onclick="RE={k:'${esc(k)}',m:'sell'};render()">🚚</button><button class="btn sec sm" onclick="RE={k:'${esc(k)}',m:'del'};render()">✕</button></div>${box?`<div class="rqbox">${box}</div>`:''}</div>`;};
+  const add=RE&&RE.m==='add';
+  return `<div class="qsell" onclick="event.stopPropagation()"><div class="qsh">🧻 ${L.length} roll${L.length===1?'':'s'} — fix weight ✏, sell 🚚 or remove ✕</div>${L.map(line).join('')}
+    ${add?`<div class="rqbox"><div class="row"><div><label>New roll weight (kg)</label><input id="rq_add" type="number" inputmode="decimal"></div><div><label>Roll no. (optional)</label><input id="rq_rid"></div></div><div class="qsb"><button class="btn" id="rq_go" onclick="rqDo()">+ Add roll</button><button class="btn sec" onclick="RE=null;render()">✕</button></div></div>`
+      :`<div class="qsb"><button class="btn sec" onclick="RE={m:'add',g:'${esc(g)}'};render()">➕ Add a roll (same type)</button><button class="btn sec" onclick="RQ=null;RE=null;render()">Close</button></div>`}
+    <div class="muted" style="font-size:12px;margin-top:6px">Tap the red button twice to confirm. Corrections show in History as Adjustment.</div></div>`;}
+function rqDo(){if(!RE)return;const btn=$('#rq_go'),B=balances(),st=S.settings;
+  const arm=(txt)=>{if(confirmTap('rq'+JSON.stringify(RE)+txt))return true;btn.textContent='Tap again: '+txt;btn.style.background='#c92a2a';btn.style.color='#fff';return false;};
+  if(RE.m==='add'){const kg=+num('rq_add');if(!(kg>0))return toast('Type the roll weight');const g=rqRolls(RQ)[0];if(!g)return;
+    if(!arm('add '+fmt(kg,2)+' kg roll'))return;const rid=val('rq_rid')||undefined;
+    addTxn('Adjustment',[{it:{...g.it,rid},q:kg,r:1,m:st.rollLen}],{date:today(),note:'Dashboard: roll added (missing from stock)'});toast('✓ Roll added: '+fmt(kg,2)+' kg');}
+  else{const b=B.get(RE.k);if(!b)return;
+    if(RE.m==='kg'){const kg=+num('rq_kg'),d=+(kg-b.q).toFixed(2);if(!(kg>0))return toast('Type the real weight');if(!d)return toast('Weight is already '+fmt(b.q,2));
+      if(!arm(`${fmt(b.q,2)} → ${fmt(kg,2)} kg`))return;addTxn('Adjustment',[{it:b.it,q:d}],{date:today(),note:`Dashboard: roll weight ${fmt(b.q,2)} → ${fmt(kg,2)} kg`});toast('✓ Weight corrected');}
+    else if(RE.m==='sell'){if(!arm('sell '+fmt(b.q,1)+' kg'))return;const party=val('rq_p').toUpperCase();
+      addTxn('Dispatch',[{it:b.it,q:-b.q,r:-b.r,m:-b.m}],{date:today(),party,note:'Roll sold (quick)'});toast('✓ Roll sold'+(party?' to '+party:''));}
+    else if(RE.m==='del'){if(!arm('remove '+fmt(b.q,1)+' kg'))return;
+      addTxn('Adjustment',[{it:b.it,q:-b.q,r:-b.r,m:-b.m}],{date:today(),note:'Dashboard: roll removed — '+val('rq_r')});toast('✓ Roll removed');}}
+  RE=null;if(!rqRolls(RQ).length)RQ=null;render();}
 /* quick sell: tap a stock row on the dashboard → qty → double tap Sell */
 let QS=null, QSK=[];
 function qsIdx(b){return QSK.push(key(b.it))-1;}
@@ -547,7 +577,7 @@ function prSplit(){const g=printGroups().find(x=>x.k===val('prg'));if(!g)return;
 function prSum(){const g=printGroups().find(x=>x.k===val('prg'));if(!g)return;let t=0,n=0,over='';g.list.forEach((b,i)=>{const q=Math.round(num('pm'+i));if(q>0){t+=q;n++;if(q>b.q)over=b.it.colour;}});
   const e=$('#prsum');if(e)e.innerHTML=`Total: <b>${fmt(t)}</b> pcs in ${n} colour${n===1?'':'s'}${over?` <span class="low">⚠ not enough ${esc(over)}</span>`:''}`;}
 function vDash(){
-  QSK=[];
+  QSK=[];RQK=[];
   const st=S.settings, all=[...balances().values()].filter(b=>Math.abs(b.q)>0.0001||b.r);
   const rollSize=w=>[...new Set(st.rules.filter(r=>r.w===w).map(r=>r.size))].join(' / ');
   const pass=(b,isRoll)=>{const it=b.it;
