@@ -88,6 +88,7 @@ details.full summary{color:var(--b);font-weight:600;font-size:13px;padding:6px 0
 .rqline{border-top:1px solid #f1d3b5;padding:6px 0}.rqline .rqi{display:inline-block}.rqa{float:right;display:flex;gap:4px}.rqbox{clear:both;margin-top:6px}
 .miss{border:2px solid #e03131!important;background:#fff5f5!important}.omiss{color:#c92a2a;background:#fff5f5;border-radius:8px;padding:6px 8px;font-size:13px;margin:6px 0;font-weight:600}.ook{color:#1a7f37;background:#ebfbee;border-radius:8px;padding:6px 8px;font-weight:600;margin:6px 0}
 .oitem{border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:10px}.oih{display:flex;align-items:center;gap:6px}.oih .ok{color:#1a7f37}.oil{padding:4px 0;border-bottom:1px dashed var(--line)}
+.ocard.odone{background:#f8f9fa}.ocard.odone b{color:#495057}
 .ocard.olate{border-left:4px solid #e03131}.ostage{font-size:12px;font-weight:700;border-radius:12px;padding:4px 10px;color:#fff;background:#868e96;white-space:nowrap}.ostage.s0{background:#f2a600}.ostage.s1{background:#ee7fac}.ostage.s2{background:#00b894}.ostage.s3{background:#9b51e0}.ostage.s4{background:#257de0}.ostage.s5{background:#f47230}.ostage.s6{background:#1a7f37}
 .obar{height:6px;background:var(--bg);border-radius:3px;margin-top:8px;overflow:hidden}.obar span{display:block;height:100%;background:linear-gradient(90deg,#00b894,#257de0)}
 .otl{margin:10px 0 4px;border-left:3px solid var(--line);padding-left:12px}.ots{position:relative;padding:4px 0;color:var(--m);display:flex;gap:8px;align-items:baseline}.ots .otd{position:absolute;left:-19px;top:8px;width:11px;height:11px;border-radius:50%;background:#dee2e6;border:2px solid #fff}.ots.done{color:var(--t)}.ots.done .otd{background:#00b894}.ots.now{color:var(--t);font-weight:700}.ots.now .otd{background:#257de0;box-shadow:0 0 0 3px #a5d8ff}.ots small{margin-left:auto;color:var(--m)}
@@ -1005,33 +1006,42 @@ function oSave(){oSync();const o=OE,m=oMissing(o);if(!o.items.length)return toas
   o.customer=String(o.customer||'').trim();saveOrder({...o,items:o.items.map(x=>({...x}))});OX=o.id;OE=null;toast('✓ Order #'+o.no+' saved');render();}
 function oMove(id,d){const o=S.orders.find(x=>x.id===id);if(!o)return;const n=o.stage+d,S2=oStages();if(n<0||n>=S2.length)return;
   if(!confirmTap('om'+id+n)){toast(`Tap again: move to "${S2[n]}"`);return;}
-  const hist=[...(o.hist||[]).filter(h=>h.s<n),{s:n,d:today()}];saveOrder({...o,stage:n,hist});toast(`#${o.no} → ${S2[n]}`);render();}
+  const hist=[...(o.hist||[]).filter(h=>h.s<n),{s:n,d:today()}];saveOrder({...o,stage:n,hist});if(n===S2.length-1){OX=null;toast(`✔ #${o.no} completed — moved to Past orders`);}else if(d<0&&o.stage===S2.length-1){OV='active';toast(`#${o.no} reopened → Pending`);}else toast(`#${o.no} → ${S2[n]}`);render();}
+const oDoneDate=o=>{const l=oStages().length-1;return o.stage>=l?((o.hist||[]).find(h=>h.s===l)||{}).d||'':'';};
+const dmy=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'';
+const dayDiff=(a,b)=>Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5);
+function oComplete(id){const o=S.orders.find(x=>x.id===id);if(!o)return;const l=oStages().length-1;
+  if(!confirmTap('oc'+id)){toast('Tap ✔ again to complete order #'+o.no+' and move it to Past orders');return;}
+  saveOrder({...o,stage:l,hist:[...(o.hist||[]).filter(h=>h.s<l),{s:l,d:today()}]});OX=null;toast('✔ Order #'+o.no+' completed — moved to Past orders');render();}
 function oEdit(id){const o=S.orders.find(x=>x.id===id);if(!o)return;OE=JSON.parse(JSON.stringify(o));render();window.scrollTo(0,0);}
 function oDel(id){const o=S.orders.find(x=>x.id===id);if(!o)return;if(!confirmTap('od'+id))return toast('Tap 🗑 again to delete order #'+o.no);saveOrder({...o,deleted:true});OX=null;toast('Order deleted');render();}
 function oTimeline(o){const S2=oStages(),H=new Map((o.hist||[]).map(h=>[h.s,h.d]));
   return `<div class="otl">${S2.map((s,i)=>`<div class="ots ${i<o.stage?'done':i===o.stage?'now':''}"><span class="otd"></span><span class="otn">${esc(s)}</span><small>${H.has(i)&&i<=o.stage?esc(H.get(i).slice(8,10)+'/'+H.get(i).slice(5,7)):''}</small></div>`).join('')}</div>`;}
 function vOrders(){if(OE)return oEditor();const S2=oStages(),last=S2.length-1,t=today();
-  const all=[...S.orders].sort((a,b)=>(a.stage>=last)-(b.stage>=last)||String(a.due||'9999').localeCompare(String(b.due||'9999'))||b.no-a.no);
-  const list=all.filter(o=>OV==='all'||(OV==='done'?o.stage>=last:o.stage<last)),act=all.filter(o=>o.stage<last);
+  const all=[...S.orders].sort((a,b)=>(a.stage>=last)-(b.stage>=last)||(a.stage>=last?String(oDoneDate(b)).localeCompare(String(oDoneDate(a)))||b.no-a.no:String(a.due||'9999').localeCompare(String(b.due||'9999'))||b.no-a.no));
+  const act=all.filter(o=>o.stage<last),past=all.filter(o=>o.stage>=last),list=OV==='done'?past:act;
   const late=act.filter(o=>o.due&&o.due<t).length, miss=act.filter(o=>oMissing(o).length).length;
   const byStage=S2.map((s,i)=>[s,act.filter(o=>o.stage===i).length]).filter(x=>x[1]&&x[0]!==S2[last]);
   return `<div class="card"><button class="btn" style="width:100%;font-size:18px;background:#25d366" onclick="oNew()">➕ New order — paste WhatsApp message</button>
     <div class="kpis" style="margin-top:10px"><div class="kpi"><b>${act.length}</b><span>Open orders</span></div><div class="kpi"><b class="${late?'low':''}">${late}</b><span>Late (past delivery date)</span></div><div class="kpi"><b class="${miss?'low':''}">${miss}</b><span>With missing details</span></div></div>
     ${byStage.length?`<div class="shelf">${byStage.map(([s,n])=>`<span class="cchip">${esc(s)} <b>${n}</b></span>`).join('')}</div>`:''}
-    <div class="chips" style="margin-top:8px">${[['active','Open'],['done','Finished'],['all','All']].map(([k,l])=>`<button class="chip ${OV===k?'on':''}" onclick="OV='${k}';render()">${l}</button>`).join('')}</div></div>
+    <div class="chips" style="margin-top:8px">${[['active','⏳ Pending ('+act.length+')'],['done','✔ Past orders ('+past.length+')']].map(([k,l])=>`<button class="chip ${OV===k?'on':''}" onclick="OV='${k}';render()">${l}</button>`).join('')}</div></div>
   ${list.map(o=>{const m=oMissing(o),open=OX===o.id,lt=o.due&&o.due<t&&o.stage<last,tot=o.items.reduce((a,x)=>a+(+x.qty||0),0);
-    return `<div class="card ocard ${lt?'olate':''}"><div onclick="OX=OX==='${o.id}'?null:'${o.id}';render()" style="cursor:pointer">
+    const dn=oDoneDate(o);
+    return `<div class="card ocard ${lt?'olate':''} ${dn?'odone':''}"><div onclick="OX=OX==='${o.id}'?null:'${o.id}';render()" style="cursor:pointer">
       <div class="srow2"><div><b style="font-size:17px">#${o.no} ${esc(o.customer||'— no name —')}</b>${o.city?` <small class="muted">${esc(o.city)}</small>`:''}
       <div class="rs">${esc(o.created)}${o.due?` · delivery <b class="${lt?'low':''}">${esc(o.due.slice(8,10)+'/'+o.due.slice(5,7))}</b>`:''} · ${fmt(tot)} pcs</div></div>
-      <span class="ostage s${Math.min(o.stage,6)}">${esc(S2[o.stage]||'')}</span></div>
-      ${m.length?`<div class="omiss">⚠ ${m.length} missing: ${m.slice(0,3).map(esc).join(', ')}${m.length>3?'…':''}</div>`:''}
-      <div class="obar"><span style="width:${Math.round(o.stage/last*100)}%"></span></div></div>
+      ${dn?`<span class="ostage s6">✔ Completed ${esc(dmy(dn))}</span>`:`<span class="ostage s${Math.min(o.stage,6)}">${esc(S2[o.stage]||'')}</span>`}</div>
+      ${dn?`<div class="rs">Ordered ${esc(dmy(o.created))} → completed ${esc(dmy(dn))} · ${dayDiff(o.created,dn)} days</div>`:''}
+      ${m.length&&!dn?`<div class="omiss">⚠ ${m.length} missing: ${m.slice(0,3).map(esc).join(', ')}${m.length>3?'…':''}</div>`:''}
+      ${dn?'':`<div class="obar"><span style="width:${Math.round(o.stage/last*100)}%"></span></div>`}</div>
       ${open?`<div style="margin-top:8px">${o.items.map(it=>`<div class="oil">${oItemText(it)}${it.gsm?` · ${esc(it.gsm)} gsm`:''}${it.note?` <small class="muted">${esc(it.note)}</small>`:''}</div>`).join('')}
         ${o.notes?`<div class="muted" style="margin-top:4px">📝 ${esc(o.notes)}</div>`:''}${o.phone?`<div style="margin-top:4px"><a href="https://wa.me/${esc(String(o.phone).replace(/\D/g,'').replace(/^(\d{10})$/,'91$1'))}">💬 WhatsApp ${esc(o.phone)}</a></div>`:''}
         ${oTimeline(o)}
         <div class="qsb">${o.stage>0?`<button class="btn sec" onclick="oMove('${o.id}',-1)">◀ Back</button>`:''}${o.stage<last?`<button class="btn" style="background:#257de0;flex:2" onclick="oMove('${o.id}',1)">▶ ${esc(S2[o.stage+1])}</button>`:''}</div>
+        ${o.stage<last?`<button class="btn" style="width:100%;margin-top:8px;background:#1a7f37" onclick="oComplete('${o.id}')">✔ Complete order → Past orders</button>`:`<div class="muted" style="font-size:12px;margin-top:6px">To reopen this order, tap ◀ Back.</div>`}
         <div class="qsb"><button class="btn sec" onclick="oEdit('${o.id}')">✏ Edit</button><button class="btn sec" onclick="oDel('${o.id}')">🗑</button></div>
-        ${o.raw?`<details style="margin-top:6px"><summary class="muted">Original WhatsApp message</summary><pre class="slipraw">${esc(o.raw)}</pre></details>`:''}</div>`:''}</div>`;}).join('')||'<div class="card"><div class="muted">No orders here yet.</div></div>'}`;}
+        ${o.raw?`<details style="margin-top:6px"><summary class="muted">Original WhatsApp message</summary><pre class="slipraw">${esc(o.raw)}</pre></details>`:''}</div>`:''}</div>`;}).join('')||`<div class="card"><div class="muted">${OV==='done'?'No completed orders yet.':'No pending orders. 🎉'}</div></div>`}`;}
 /* ---------- SALES (everything dispatched / sold) ---------- */
 let SP='month', SPARTY='';
 function salesTx(){const d0=today(),day=s=>new Date(s+'T00:00:00').getTime(),now=day(d0);
