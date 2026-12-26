@@ -955,25 +955,45 @@ function oCustLine(L){L=String(L).trim().replace(/^[\s(]*\d{1,2}\s*[).:-]\s*/,''
 function oParseLocal(txt,agentMode){const o={customer:'',agent:'',phone:'',city:'',due:'',notes:'',items:[]};txt=String(txt||'');let cur='';
   const wa=txt.match(/^\s*\[[^\]]+\]\s*([^:\n]{2,40}):/m)||txt.match(/^\s*\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}[^-]*-\s*([^:\n]{2,40}):/m);if(wa){if(agentMode)o.agent=wa[1].trim();else o.customer=wa[1].trim();}
   const ph=txt.match(/(?:\+?91[\s-]?)?[6-9]\d{4}\s?\d{5}/);if(ph)o.phone=ph[0].replace(/\s/g,'');
+  // number words before "colour": "two colour" → "2 colour"
+  txt=txt.replace(/\b(one|single|ek)(?=\s*-?\s*(colou?r|col|clr|rang))/gi,'1').replace(/\b(two|double|do)(?=\s*-?\s*(colou?r|col|clr|rang))/gi,'2').replace(/\b(three|teen|tin)(?=\s*-?\s*(colou?r|col|clr|rang))/gi,'3').replace(/\b(four|char)(?=\s*-?\s*(colou?r|col|clr|rang))/gi,'4');
   const allC=[...S.settings.colours,...(S.settings.wasteColours||[]),...bCols()];
   const colourAt=(words)=>{for(let n=Math.min(2,words.length);n>=1;n--){const w=words.slice(0,n).join('');const k=normKey(w);if(!k)continue;
     const hit=allC.find(x=>normKey(x)===k)||({safed:'White',safaid:'White',kala:'Black',kaala:'Black',lal:'Red',laal:'Red',peela:'L Yellow',pila:'L Yellow',hara:'R Green',neela:'R Blue',nila:'R Blue',golden:'G Yellow'})[k]||(COLOUR_ALIAS[k]&&allC.includes(COLOUR_ALIAS[k])?COLOUR_ALIAS[k]:'');if(hit)return [hit,n];}return null;};
   const typeOf=l=>/bopp|laminat/i.test(l)?'BOPP Box':/without\s*(d\s*-?\s*)?cut|bina\s*cut|no\s*cut/i.test(l)?'Without D-Cut':/\bd\s*-?\s*cut|dcut/i.test(l)?'D-Cut':/\bw\s*-?\s*cut|wcut|vest/i.test(l)?'W-Cut':/loop/i.test(l)?'Loop':/\bbox/i.test(l)?'Box':'';
-  const lt0=new Set(txt.split(/\n/).map(typeOf).filter(Boolean)), gType=lt0.size===1?[...lt0][0]:'', gPrint=/\b(plain|no\s*print|without\s*print|blank|bina\s*print)\b/i.test(txt)?'Plain':'';
-  txt.split(/\n/).forEach(line=>{const L=line.replace(/^\s*\[[^\]]+\][^:]*:/,'');const sz=L.match(/(\d+(?:\.\d+)?)\s*[x×*X]\s*(\d+(?:\.\d+)?)(?:\s*[x×*X]\s*(\d+(?:\.\d+)?))?/);
-    if(!sz){if(agentMode){const c=oCustLine(L);if(c)cur=c;}return;}
-    const it={cust:cur,type:typeOf(L)||gType,size:sz[0].replace(/\s/g,'').replace(/[×*X]/g,'x'),qty:'',bag:'',print:'',gsm:'',note:''};
-    const rest=L.replace(sz[0],' ');const q=rest.match(/(\d+(?:[.,]\d+)?)\s*(k|K|lakh|lac|pcs|pc|nos|piece|pieces|bags?)?\b/g)||[];
-    for(const m of q){const mm=m.match(/(\d+(?:[.,]\d+)?)\s*(\w*)/);let v=parseFloat(mm[1].replace(',',mm[1].length>5?'':'.'));const u=(mm[2]||'').toLowerCase();
-      if(/^k$/.test(u))v*=1000;else if(/lakh|lac/.test(u))v*=100000;else if(/gsm/.test(u))continue;
-      if(/gsm/i.test(rest.slice(rest.indexOf(m)+m.length,rest.indexOf(m)+m.length+5))){it.gsm=v;continue;}
-      if(v>=50){it.qty=Math.round(v);break;}}
-    const gs=rest.match(/(\d{2})\s*gsm/i);if(gs)it.gsm=+gs[1];
+  const lt0=new Set(txt.split(/\n/).map(typeOf).filter(Boolean)), gType=lt0.size===1?[...lt0][0]:'';
+  const PLAIN=/\b(plain|no\s*print|without\s*print|blank|bina\s*print)\b/i, gPrint=PLAIN.test(txt)?'Plain':'';
+  const SZ=/(\d+(?:\.\d+)?)\s*[x×*X]\s*(\d+(?:\.\d+)?)(?:\s*[x×*X]\s*(\d+(?:\.\d+)?))?/;
+  // read quantity / gsm / colours / print / type from a piece of text into an item (only empty fields are filled)
+  const fill=(it,rest,role)=>{
+    if(!it.type){const t=typeOf(rest);if(t)it.type=t;}
+    if(role==='gsm'){const g=rest.match(/\d{2,3}/);if(g&&!it.gsm)it.gsm=+g[0];return;}
+    const gs=rest.match(/(\d{2,3})\s*gsm/i);if(gs&&!it.gsm)it.gsm=+gs[1];
+    if(role!=='print'&&role!=='bag'&&!it.qty){const clean=rest.replace(/(?:\+?91[\s-]?)?[6-9]\d{4}\s?\d{5}/g,' ').replace(/\d{2,3}\s*gsm/ig,' ').replace(/\d\s*-?\s*(colou?r|col|clr|rang)/ig,' ');
+      for(const m of clean.match(/(\d+(?:[.,]\d+)*)\s*(k|lakh|lac|pcs|pc|nos|piece|pieces|bags?)?\b/gi)||[]){const mm=m.match(/(\d+(?:[.,]\d+)*)\s*(\w*)/);let v=parseFloat(mm[1].replace(/,(?=\d{3}\b)/g,'').replace(',','.'));const u=(mm[2]||'').toLowerCase();
+        if(u==='k')v*=1000;else if(/lakh|lac/.test(u))v*=100000;if(v>=50&&v<1e8){it.qty=Math.round(v);break;}}}
     const words=rest.split(/[^A-Za-z.]+/).filter(Boolean);const pi=words.findIndex(w=>/^(print|printing|chhapai|prnt)/i.test(w));
-    const inks=[];for(let i=0;i<words.length;){const r=colourAt(words.slice(i));if(r){if(!it.bag&&!(pi>=0&&i>pi&&/\b(on|par|pe)\b/i.test(rest)))it.bag=r[0];else inks.push(r[0]);i+=r[1];}else i++;}
-    const nc=rest.match(/(\d)\s*(colou?r|col|clr|rang)/i);
-    it.print=/\b(plain|no\s*print|without\s*print|blank|bina\s*print)\b/i.test(L)?'Plain':inks.length?inks.join(', ')+(nc?` (${nc[1]} colour)`:''):nc?nc[1]+' colour':gPrint;
-    o.items.push(it);});
+    const inks=[];for(let i=0;i<words.length;){const r=colourAt(words.slice(i));
+      if(r){if(role==='print')inks.push(r[0]);else if(role==='bag'){if(!it.bag)it.bag=r[0];}else if(!it.bag&&!(pi>=0&&i>pi&&/\b(on|par|pe)\b/i.test(rest)))it.bag=r[0];else inks.push(r[0]);i+=r[1];}else i++;}
+    const nc=rest.match(/(\d)\s*-?\s*(colou?r|col|clr|rang)/i);
+    if(!it.print){if(PLAIN.test(rest))it.print='Plain';else if(inks.length)it.print=inks.join(', ')+(nc?` (${nc[1]} colour)`:'');else if(nc&&(role==='print'||pi>=0||/print/i.test(rest)))it.print=nc[1]+' colour';}
+    else if(inks.length&&/^\d colour$/.test(it.print))it.print=inks.join(', ')+` (${it.print})`;};
+  const label=L=>{const m=L.match(/^\s*([A-Za-z .]{2,25}?)\s*[:\-–=]\s*(.*)$/);if(!m)return null;const k=m[1].toLowerCase();
+    const role=/print|chhap|ink/.test(k)?'print':/qty|quantity|pcs|nos|piece|matra/.test(k)?'qty':/size|naap/.test(k)?'size':/bag|fabric|cloth|kapda|colou?r|rang/.test(k)?'bag':/type|cut|model/.test(k)?'type':/gsm/.test(k)?'gsm':/name|customer|party|client|naam|firm|shop/.test(k)?'cust':/deliver|date|due/.test(k)?'due':/city|place|address|shahar/.test(k)?'city':/phone|mobile|contact|number/.test(k)?'phone':'';
+    return role?{role,val:m[2]}:null;};
+  txt.split(/\n/).forEach(line=>{const L=line.replace(/^\s*\[[^\]]+\][^:]*:/,'').trim();if(!L)return;const lb=label(L),sz=L.match(SZ);
+    if(lb&&lb.role==='cust'){if(agentMode)cur=lb.val.trim();else if(!o.customer||wa)o.customer=lb.val.trim();return;}
+    if(lb&&lb.role==='city'){o.city=lb.val.trim();return;} if(lb&&(lb.role==='phone'||lb.role==='due')){if(lb.role==='due')o.notes=(o.notes?o.notes+' · ':'')+'Delivery: '+lb.val.trim();return;}
+    if(sz){const last=o.items.at(-1);
+      // "Size: 14x19" after other labelled lines of the same item fills that item instead of starting a new one
+      const it=(lb&&last&&!last.size)?last:{cust:cur,type:'',size:'',qty:'',bag:'',print:'',gsm:'',note:''};if(it!==last)o.items.push(it);
+      it.size=sz[0].replace(/\s/g,'').replace(/[×*X]/g,'x');fill(it,L.replace(sz[0],' '),lb?lb.role:'');return;}
+    if(!sz&&agentMode&&!lb){const c=oCustLine(L);if(c){cur=c;return;}}
+    // a line without a size belongs to the item above (e.g. "Bags colour: white", "Quantity 2000")
+    let it=o.items.at(-1);if(!it||(it.cust!==cur&&agentMode)){if(!lb&&!/\d|print|colou?r|plain/i.test(L))return;it={cust:cur,type:'',size:'',qty:'',bag:'',print:'',gsm:'',note:''};o.items.push(it);}
+    fill(it,lb?lb.val:L,lb?lb.role:'');});
+  o.items.forEach(it=>{if(!it.type)it.type=gType;if(!it.print)it.print=gPrint;});
+  o.items=o.items.filter(it=>it.size||it.qty||it.bag);
   return o;}
 function oApply(p,ai){const o=OE;['customer','phone','city','due'].forEach(k=>{if(p[k]&&!String(o[k]||'').trim())o[k]=String(p[k]);});
   if(o.mode==='agent'){const ag=p.agent||p.sender||'';if(ag&&!String(o.agent||'').trim())o.agent=matchAgent(ag)||String(ag).trim().toUpperCase();if(ai&&p.customer&&!(p.items||[]).some(x=>x.customer))o.customer=o.customer||p.customer;}
